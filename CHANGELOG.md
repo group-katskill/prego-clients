@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-30
+
+Version 1.4.0 with `prego` 1.4.0: `prego verify` (ADR-0065) and `prego apispec` publish, get and diff for
+OpenAPI and GraphQL (ADR-0067).
+
 ### Added
 
 - README: "Verify where a version came from" (`prego verify`, ADR-0065), and the command in the CLI list.
@@ -29,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Site, README and consumer quickstart: the install text names version 1.3.0 (it said 0.10.0), the cosign example
   uses the tag `prego-clients-v1.3.0`, and the binary download example uses `x86_64-unknown-linux-musl`, the only
   release target (it named `aarch64-apple-darwin`, which 1.3.0 does not have).
+- Site, README and consumer quickstart: the install text names version 1.4.0 (the README said 0.4.0 and 0.7.0 in
+  two examples), and the cosign example uses the tag `prego-clients-v1.4.0`.
 
 ## [1.3.0] - 2026-11-25
 
