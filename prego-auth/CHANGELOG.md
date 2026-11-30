@@ -8,10 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 Version 1.5.0 with `prego` 1.5.0 (`prego build`). Not released yet.
 
+## [1.4.0] - 2026-11-30
+
+Version 1.4.0 with `prego` 1.4.0 (`prego verify`, `prego apispec`).
+
 ### Added
 
 - `testing::MockServer::start_with` (test support only, not a public API): makes the responses from the base URL
-  of the server, for answers that hold absolute URLs on it.
+  of the server, for answers that hold absolute URLs on it (npm packuments, Python indexes, the cargo `dl`).
 
 ### Tests
 

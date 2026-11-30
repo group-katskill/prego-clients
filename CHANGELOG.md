@@ -13,6 +13,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   release files promoted with the tag and a link to the forge release, and a GitLab job that pushes test reports
   that expire after 7 days. The type tables of the README, `artifact-types/README.md` and the site, and the site's
   Artifacts menu, list it. The README has a "Build artifacts" section.
+
+## [1.4.0] - 2026-11-30
+
+Version 1.4.0 with `prego` 1.4.0: `prego verify` (ADR-0065) and `prego apispec` publish, get and diff for
+OpenAPI and GraphQL (ADR-0067).
+
+### Added
+
+- README: "Verify where a version came from" (`prego verify`, ADR-0065), and the command in the CLI list.
+- `artifact-types/apispec/`: API specs (OpenAPI, GraphQL), ADR-0067 with Amendment 1. The README, the quickstart
+  (publish, get, diff, a GraphQL section, the checks and the errors), a sample OpenAPI 3.1 document, a sample GraphQL
+  schema (`examples/payments.graphql`), and CI jobs for GitHub Actions and GitLab that publish the document of a
+  release tag. The type tables of the README, `artifact-types/README.md` and the site, and the site's Artifacts menu,
+  list it. The README has an "API specs (OpenAPI, GraphQL)" section.
 - `artifact-types/crates/` and `artifact-types/npm/` READMEs: a "Stop dependency confusion" section. Crates: the
   registry on every private dependency, cargo-deny `[sources]`, a `cargo metadata | jq` source check in CI, a clear
   prefix, and no placeholder crates on crates.io. npm: the scope line in `.npmrc` and the free npmjs.com organization
@@ -28,6 +42,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Site, README and consumer quickstart: the install text names version 1.3.0 (it said 0.10.0), the cosign example
   uses the tag `prego-clients-v1.3.0`, and the binary download example uses `x86_64-unknown-linux-musl`, the only
   release target (it named `aarch64-apple-darwin`, which 1.3.0 does not have).
+- Site, README and consumer quickstart: the install text names version 1.4.0 (the README said 0.4.0 and 0.7.0 in
+  two examples), and the cosign example uses the tag `prego-clients-v1.4.0`.
+- crates.io stays at 1.3.0 until the crates.io publish.
 
 ## [1.3.0] - 2026-11-25
 

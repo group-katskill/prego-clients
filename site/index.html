@@ -63,6 +63,7 @@
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/sqlite-snapshots">SQLite snapshots</a></li>
               <li><a href="#keys">Keys and Certificates</a></li>
               <li><a href="#a2a">A2A Agent Cards</a></li>
+              <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/apispec">API specs (OpenAPI, GraphQL)</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/build">Build artifacts</a></li>
             </ul>
           </details>
@@ -137,6 +138,7 @@
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/sqlite-snapshots">SQLite snapshots</a></td><td><code>prego sqlite</code></td><td>Trial, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/keys">Keys and Certificates</a></td><td><code>prego keys</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/a2a">A2A Agent Cards</a></td><td><code>prego a2a</code></td><td>Trial, Indie, Org, Publisher</td></tr>
+                  <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/apispec">API specs (OpenAPI, GraphQL)</a></td><td><code>prego apispec</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/build">Build artifacts</a></td><td><code>prego build</code></td><td>Trial, Indie, Org, Publisher</td></tr>
               </tbody>
             </table>
@@ -212,7 +214,7 @@
             <p>The install script puts all three tools in <code>~/.local/bin</code>. It checks the SHA-256 sums and never uses <code>sudo</code>:</p>
             <div class="terminal">
               <pre><code><span class="p">$ </span>curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-<span class="p">$ </span>sh install.sh                    <span class="c"># or: sh install.sh --version 1.3.0</span></code></pre>
+<span class="p">$ </span>sh install.sh                    <span class="c"># or: sh install.sh --version 1.4.0</span></code></pre>
             </div>
             <p>Or from crates.io (all five crates are at 1.3.0, with the alias <code>prego-cli</code>):</p>
             <div class="terminal">
@@ -245,7 +247,7 @@
             <div class="terminal">
               <pre><code><span class="p">$ </span>cosign verify-blob SHA256SUMS \
     --bundle SHA256SUMS.sigstore.json \
-    --certificate-identity https://github.com/group-katskill/prego-clients/.github/workflows/release.yml@refs/tags/prego-clients-v1.3.0 \
+    --certificate-identity https://github.com/group-katskill/prego-clients/.github/workflows/release.yml@refs/tags/prego-clients-v1.4.0 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 <span class="p">$ </span>sha256sum --ignore-missing -c SHA256SUMS</code></pre>
             </div>
