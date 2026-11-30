@@ -375,6 +375,96 @@ impl<W: Write> Write for HashingWriter<W> {
     }
 }
 
+impl<W: Write> HashingWriter<W> {
+    /// The sha256 (lowercase hex) and the byte count of what was written.
+    fn done(self) -> (String, u64) {
+        use sha2::Digest;
+        let got = self
+            .h
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        (got, self.n)
+    }
+}
+
+/// Streams one file of a build into `w`: the file route, then the storage link without the token.
+fn fetch_file(
+    api: &Api,
+    r: &SnipRef,
+    id: &str,
+    name: &str,
+    w: &mut dyn Write,
+    max: u64,
+) -> Result<(), String> {
+    let path = format!("{}/builds/{}/files/{}", base(r), seg(id), seg(name));
+    let what = format!("{} {id} {name}", long(r));
+    let res = api.get_into(&path, "application/octet-stream", w, max)?;
+    match res.status {
+        200 => Ok(()),
+        301 | 302 | 303 | 307 | 308 => {
+            let loc = res
+                .header("location")
+                .ok_or_else(|| format!("prego: {what}: a redirect without a Location header"))?;
+            let link = download_link(&api.full_url(&path), loc)
+                .map_err(|e| format!("prego: {what}: {e}"))?;
+            let r2 = api.get_link(&link, w, max)?;
+            if r2.status == 200 {
+                Ok(())
+            } else {
+                Err(format!(
+                    "prego: {what}: HTTP {} from the download link",
+                    r2.status
+                ))
+            }
+        }
+        _ => Err(api_error(&res, &what)),
+    }
+}
+
+/// For `prego verify build:...`: the build (by ID, or the latest when `id` is `None`) and the sha256 of each of
+/// its files, computed here from a download (nothing is written to disk).
+pub(crate) fn hashed_build(
+    globals: &[&str],
+    env: &dyn Env,
+    stream: &str,
+    id: Option<&str>,
+) -> Result<(String, Vec<(String, String)>), String> {
+    use sha2::Digest;
+    let r = stream_ref(stream)?;
+    let api = api(globals, &r.tenant, env)?;
+    let sel = match id {
+        Some(i) => Selector::Id(i.to_string()),
+        None => Selector::Latest { git_ref: None },
+    };
+    let build = lookup(&api, &r, &sel)?;
+    let bid = text(&build["id"]);
+    if id.is_some_and(|i| i != bid) {
+        return Err(format!(
+            "prego: {}: asked for build {}, got {bid}",
+            long(&r),
+            id.unwrap_or("")
+        ));
+    }
+    let files = build["files"]
+        .as_array()
+        .ok_or_else(|| format!("prego: {} {bid}: the answer has no file list", long(&r)))?;
+    let mut out = Vec::new();
+    for f in files {
+        let name = f["name"].as_str().unwrap_or("").to_string();
+        super::check_file_name(&name).map_err(|e| format!("prego: {} {bid}: {e}", long(&r)))?;
+        let mut w = HashingWriter {
+            inner: std::io::sink(),
+            h: sha2::Sha256::new(),
+            n: 0,
+        };
+        fetch_file(&api, &r, &bid, &name, &mut w, super::MAX_FILE_BYTES)?;
+        out.push((name, w.done().0));
+    }
+    Ok((bid, out))
+}
+
 fn get(api: &Api, r: &SnipRef, build: &Value, out: &str, no_verify: bool) -> Result<(), String> {
     let id = text(&build["id"]);
     let files = build["files"]
@@ -440,47 +530,17 @@ fn download(
         .create_new(true)
         .open(&tmp)
         .map_err(|e| format!("prego: {}: {e}", tmp.display()))?;
+    let max = size
+        .unwrap_or(super::MAX_FILE_BYTES)
+        .min(super::MAX_FILE_BYTES);
+    let what = format!("{} {id} {name}", long(r));
     let mut w = HashingWriter {
         inner: file,
         h: sha2::Sha256::new(),
         n: 0,
     };
-    let max = size
-        .unwrap_or(super::MAX_FILE_BYTES)
-        .min(super::MAX_FILE_BYTES);
-    let path = format!("{}/builds/{}/files/{}", base(r), seg(id), seg(name));
-    let what = format!("{} {id} {name}", long(r));
-    let result = (|| {
-        let res = api.get_into(&path, "application/octet-stream", &mut w, max)?;
-        match res.status {
-            200 => Ok(()),
-            301 | 302 | 303 | 307 | 308 => {
-                let loc = res.header("location").ok_or_else(|| {
-                    format!("prego: {what}: a redirect without a Location header")
-                })?;
-                let link = download_link(&api.full_url(&path), loc)
-                    .map_err(|e| format!("prego: {what}: {e}"))?;
-                let r2 = api.get_link(&link, &mut w, max)?;
-                if r2.status == 200 {
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "prego: {what}: HTTP {} from the download link",
-                        r2.status
-                    ))
-                }
-            }
-            _ => Err(api_error(&res, &what)),
-        }
-    })();
-    let got: String =
-        w.h.clone()
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-    let n = w.n;
-    drop(w);
+    let result = fetch_file(api, r, id, name, &mut w, max);
+    let (got, n) = w.done();
     let check = result.and_then(|()| {
         if no_verify {
             return Ok(());

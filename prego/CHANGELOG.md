@@ -23,6 +23,10 @@ Version 1.5.0 (minor). Not released yet.
   - Checks before any request: file names (`[A-Za-z0-9._+-]`, 1 to 128, not starting with `.`, unique), regular
     files only, `--release-url` (`https://`, at most 2,048 characters, no user name), `--expires-in` (3 to 360),
     the label and the selectors.
+- `prego verify build:<tenant>/<namespace>/<stream>@<build-id>` (api.md section 16.3): the content step downloads
+  each file of the build (the storage link without the token, nothing written to disk) and compares its sha256 with
+  the subject of that file. `--kind promote` checks the promote attestation: its `version` is the label, so prego
+  checks `version_id` against the build ID. The facts also show `promoted_at` and `publish_attestation_id`.
 
 ## [1.4.0] - 2026-11-30
 

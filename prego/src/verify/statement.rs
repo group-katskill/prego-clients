@@ -132,7 +132,13 @@ impl Statement {
             ("name", name),
         ];
         if let Some(v) = version {
-            checks.push(("version", v));
+            // A promote attestation (ADR-0066) has the label as `version` and the build ID as `version_id`.
+            let field = if kind == "promote" {
+                "version_id"
+            } else {
+                "version"
+            };
+            checks.push((field, v));
         }
         for (k, want) in checks {
             let got = self.text(k).unwrap_or("");
@@ -163,6 +169,8 @@ impl Statement {
             "version",
             "version_id",
             "published_at",
+            "promoted_at",
+            "publish_attestation_id",
             "level",
             "principal_id",
             "user_id",
@@ -344,6 +352,32 @@ mod tests {
         let facts = s.fact_lines();
         assert_eq!(facts[0], ("tenant".into(), "acme".into()));
         assert!(facts.contains(&("identity.repository".into(), "acme/payments".into())));
+    }
+
+    #[test]
+    fn a_promote_names_the_build_id_in_version_id() {
+        // ADR-0066 promote/v1: `version` is the label, `version_id` the build ID that the route takes.
+        let v = json!({
+            "_type": STATEMENT_TYPE,
+            "subject": [{"name": "a.txt", "digest": {"sha256": "ab12"}}],
+            "predicateType": "https://prego.k8skill.com/attestation/promote/v1",
+            "predicate": {
+                "tenant": "acme", "namespace": "ci", "type": "build", "name": "api-cli",
+                "version": "v1.4.0", "version_id": "bld_1", "promoted_at": "2026-11-30T10:00:00Z",
+                "level": "workload", "principal_id": "prn_1", "identity": {},
+                "publish_attestation_id": "att_1"
+            }
+        });
+        let s = st(&v);
+        s.check_target("promote", "acme", "ci", "build", "api-cli", Some("bld_1"))
+            .unwrap();
+        let e = s
+            .check_target("promote", "acme", "ci", "build", "api-cli", Some("bld_2"))
+            .unwrap_err();
+        assert!(e.contains("version_id `bld_1`"), "{e}");
+        let facts = s.fact_lines();
+        assert!(facts.contains(&("version".into(), "v1.4.0".into())));
+        assert!(facts.contains(&("publish_attestation_id".into(), "att_1".into())));
     }
 
     #[test]
