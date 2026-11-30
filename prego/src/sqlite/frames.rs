@@ -190,7 +190,7 @@ mod tests {
         assert!(back == data);
     }
 
-    /// The shared vectors of Prego-registry (`tests/vectors/sqlite/cases.json`): the hash rule, and the frame,
+    /// The shared vectors of the registry tests (`tests/vectors/sqlite/cases.json`): the hash rule, and the frame,
     /// snapshot and file hashes of each file.
     #[test]
     fn shared_vectors() {

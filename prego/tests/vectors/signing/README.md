@@ -1,6 +1,6 @@
 # Signing vectors (ADR-0061 section 3, signed sets)
 
-Shared test data for signed sets. Data only: the registry (Prego-registry, Prego-admin-mcp) and `prego` in
+Shared test data for signed sets. Data only: the registry tests and `prego` in
 prego-clients read the same files. Copy the data, never code. Write the rules from the ADR and from this file.
 
 Test input only. There is no private key in this folder. The script makes the key pairs in memory and writes only the

@@ -126,7 +126,7 @@ pub fn sha_from(v: &Value) -> Option<String> {
 
 /// The canonical file list that the version hash covers.
 ///
-/// `mode` is the text `0644` or `0755` and `sha256` is the bare hex of the file (Prego-QB, 2026-11-19).
+/// `mode` is the text `0644` or `0755` and `sha256` is the bare hex of the file.
 /// The shared test vectors of the registry check it.
 pub fn file_list(entries: &[Entry]) -> Value {
     let mut sorted: Vec<&Entry> = entries.iter().collect();

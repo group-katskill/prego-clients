@@ -331,7 +331,7 @@ credential-provider = ["cargo-credential-prego", "--tenant", "acme"]</code></pre
             <li>Grants use <code>ecosystem = oci</code> with <code>read</code>, <code>publish</code> and <code>delete</code>. One <code>any</code> grant covers images and crates.</li>
           </ul>
           <p>
-            Not in 1.0.0: public or anonymous images, <code>/v2/_catalog</code>, a pull-through cache, scanning or a
+            Not in the registry: public or anonymous images, <code>/v2/_catalog</code>, a pull-through cache, scanning or a
             signature policy (signatures are stored, not checked), webhooks, replication, and a kubelet credential
             provider. See the <a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/oci/quickstart.md">OCI quickstart</a>.
           </p>
