@@ -607,7 +607,7 @@ fn restore_writes_a_checked_file_and_renames_it() {
 }
 
 /// Restores each accepted file of the shared vectors, with the metadata (hashes, size and frames) that
-/// Prego-registry computed for it: the restored file is the vector file.
+/// the registry tests computed for it: the restored file is the vector file.
 #[test]
 fn restore_of_the_shared_vectors() {
     let vdir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/sqlite");

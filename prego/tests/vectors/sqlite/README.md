@@ -1,6 +1,6 @@
 # SQLite snapshots test vectors (ADR-0059)
 
-Data only. Prego-clients copies these files as they are; the registry tests read them in `test/sqlite-format.test.ts`
+Data only. prego-clients copies these files as they are; the registry tests read them in `test/sqlite-format.test.ts`
 and `test/sqlite.test.ts`. `scripts/sqlite/make-vectors.py` writes them (Python standard library, SQLite 3.45.1).
 The committed files are the reference: do not make them again unless you add a case, and then commit every file.
 

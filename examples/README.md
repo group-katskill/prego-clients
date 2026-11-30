@@ -18,7 +18,7 @@ More examples are next to each type in [`artifact-types/`](../artifact-types/), 
 [A2A Agent Cards](../artifact-types/a2a/examples/) (a sample card set, signing and CI jobs) and
 [Keys and Certificates](../artifact-types/keys/examples/).
 
-The examples pin prego-clients 0.7.0. From 0.6.0 the tools that request a token need the edge code of your
+The examples pin prego-clients 1.4.0. From 0.6.0 the tools that request a token need the edge code of your
 tenant (`k7mq` in the examples; the console shows yours). The CI examples download the release binary and check
 its SHA-256 sum. `cargo install --locked cargo-credential-prego` also works.
 

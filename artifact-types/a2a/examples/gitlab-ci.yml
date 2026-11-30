@@ -16,7 +16,7 @@
 # signatures. The job stores no Prego secret: GitLab gives it a short-lived ID token in PREGO_ID_TOKEN.
 
 variables:
-  PREGO_VERSION: "1.3.0"
+  PREGO_VERSION: "1.4.0"
   PREGO_TARGET: x86_64-unknown-linux-musl
   PREGO_TENANT: acme
   PREGO_EDGE_CODE: k7mq # the tenant's edge code from the console

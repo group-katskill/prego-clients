@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- README: "Admin MCP (coming)", a short note on the tenant admin MCP planned for registry 1.34.0.
+
+### Fixed
+
+- The CI and tool examples pin prego-clients 1.4.0 (GitHub Actions, GitLab, A2A, Ansible, OpenTofu and the
+  frontline publish guide, with the SHA-256 sum of the 1.4.0 archive). The OpenTofu example and the frontline guide
+  name only the Linux x86_64 release target.
+- README and site: the heading "Not in 1.0.0" is now "Not in the registry".
+- Test vector READMEs, code comments and the `prego` changelog name "the registry tests", not internal team names.
+
 ## [1.4.0] - 2026-11-30
 
 Version 1.4.0 with `prego` 1.4.0: `prego verify` (ADR-0065) and `prego apispec` publish, get and diff for
