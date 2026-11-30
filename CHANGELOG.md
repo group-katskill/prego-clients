@@ -36,6 +36,7 @@ OpenAPI and GraphQL (ADR-0067).
   release target (it named `aarch64-apple-darwin`, which 1.3.0 does not have).
 - Site, README and consumer quickstart: the install text names version 1.4.0 (the README said 0.4.0 and 0.7.0 in
   two examples), and the cosign example uses the tag `prego-clients-v1.4.0`.
+- crates.io stays at 1.3.0 until the crates.io publish.
 
 ## [1.3.0] - 2026-11-25
 
