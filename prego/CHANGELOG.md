@@ -6,7 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-Version 1.5.0 (minor). Not released yet.
+## [1.5.0] - 2026-11-30
+
+Version 1.5.0 (minor).
 
 ### Added
 

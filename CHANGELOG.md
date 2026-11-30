@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-30
+
+Version 1.5.0 with `prego` 1.5.0: `prego build` push, get, list and promote for build artifacts (ADR-0066), and
+`prego verify` for builds.
+
 ### Added
 
 - `artifact-types/build/`: Build artifacts, ADR-0066. The README, the quickstart (push, get, list, promote, the
@@ -13,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   release files promoted with the tag and a link to the forge release, and a GitLab job that pushes test reports
   that expire after 7 days. The type tables of the README, `artifact-types/README.md` and the site, and the site's
   Artifacts menu, list it. The README has a "Build artifacts" section.
+
+### Fixed
+
+- Site, README and consumer quickstart: the install text names version 1.5.0, and the cosign example uses the tag
+  `prego-clients-v1.5.0`. crates.io stays at 1.3.0 until the crates.io publish.
 
 ## [1.4.0] - 2026-11-30
 

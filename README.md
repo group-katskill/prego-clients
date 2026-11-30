@@ -133,7 +133,7 @@ SHA-256 sum of the download and never uses `sudo`:
 
 ```sh
 curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-sh install.sh                    # or: sh install.sh --version 1.4.0 --dir /usr/local/bin
+sh install.sh                    # or: sh install.sh --version 1.5.0 --dir /usr/local/bin
 ```
 
 Or from [crates.io](https://crates.io/crates/prego) with Cargo (all five crates are there at 1.3.0, with the alias
@@ -171,7 +171,7 @@ and the signature is in the public Sigstore transparency log. `SHA256SUMS.sigsto
 Check the signature, then the sums (cosign 3.0 or later):
 
 ```sh
-V=1.4.0
+V=1.5.0
 base=https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v$V
 curl -fsSLO "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json" \
   -O "$base/prego-clients-x86_64-unknown-linux-musl.tar.gz"
