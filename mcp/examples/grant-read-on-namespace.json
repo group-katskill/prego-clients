@@ -1,0 +1,208 @@
+{
+  "description": "Give a principal read on a namespace (skill grant-read-on-namespace). Fake IDs.",
+  "server": "prego-tenant-admin 1.0.0",
+  "calls": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "caller_get",
+          "arguments": {}
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "principal prn_01JQ0000000000000000000A01 in tenant acme (org); scopes: admin:read grants:write"
+            }
+          ],
+          "structuredContent": {
+            "tenant": "acme",
+            "tenant_id": "ten_01JQ0000000000000000000T01",
+            "plan": "org",
+            "caller": {
+              "kind": "principal",
+              "principal_id": "prn_01JQ0000000000000000000A01"
+            },
+            "scopes": [
+              "admin:read",
+              "grants:write"
+            ],
+            "admin_namespace_id": "ns_01JQ0000000000000000000N01",
+            "token_expires_at": "2026-12-01T10:15:00Z"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "principals_list",
+          "arguments": {}
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "1 principals"
+            }
+          ],
+          "structuredContent": {
+            "items": [
+              {
+                "id": "prn_01JQ0000000000000000000P01",
+                "tenant_id": "ten_01JQ0000000000000000000T01",
+                "kind": "oidc",
+                "name": "api-deploy",
+                "trust_config_id": "tc_01JQ0000000000000000000C01",
+                "spiffe_id": null,
+                "match_type": null,
+                "claims_match": {
+                  "repository": "acme/api",
+                  "ref": "refs/heads/main"
+                },
+                "api_key_hint": null,
+                "expires_at": null,
+                "not_before": null,
+                "disabled": false,
+                "admin_scopes": null,
+                "admin_namespace": null,
+                "admin_namespace_id": null,
+                "created_by": "prn_01JQ0000000000000000000A01",
+                "created_at": "2026-12-01T10:00:00Z",
+                "last_used_at": null
+              }
+            ]
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "grants_list",
+          "arguments": {}
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "0 grants"
+            }
+          ],
+          "structuredContent": {
+            "items": []
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "grant_create",
+          "arguments": {
+            "namespace": "default",
+            "package_glob": "core-*",
+            "ecosystem": "npm",
+            "actions": [
+              "read"
+            ],
+            "grantee": {
+              "principal_id": "prn_01JQ0000000000000000000P01"
+            }
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "grant grt_01JQ0000000000000000000G01 created"
+            }
+          ],
+          "structuredContent": {
+            "id": "grt_01JQ0000000000000000000G01",
+            "tenant_id": "ten_01JQ0000000000000000000T01",
+            "namespace": "default",
+            "package_glob": "core-*",
+            "actions": [
+              "read"
+            ],
+            "ecosystem": "npm",
+            "grantee": {
+              "principal_id": "prn_01JQ0000000000000000000P01"
+            },
+            "expires_at": null,
+            "token_ttl_minutes": 15,
+            "effective_token_ttl_minutes": 15,
+            "ineffective_actions": [],
+            "broad": false,
+            "allow_netrc_api_key": false,
+            "created_by": null,
+            "created_by_principal": "prn_01JQ0000000000000000000A01",
+            "created_at": "2026-12-01T10:00:00Z"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "grant_create",
+          "arguments": {
+            "namespace": "default",
+            "package_glob": "*",
+            "actions": [
+              "read"
+            ],
+            "grantee": {
+              "principal_id": "prn_01JQ0000000000000000000P01"
+            }
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "error": {
+          "code": -32602,
+          "message": "unknown tool: grant_create"
+        }
+      },
+      "note": "A caller without grants:write (or a Consumer tenant) does not see grant_create; the call answers as an unknown tool."
+    }
+  ]
+}

@@ -596,10 +596,14 @@ prego build promote acme/ci/api-cli v1.4.0 --commit 9f2c1ab
 The [Build artifacts quickstart](artifact-types/build/quickstart.md) has the selectors, the expiry, CI jobs and the
 errors.
 
-## Admin MCP (coming)
+## Admin MCP
 
-Manage principals, grants, namespaces and trust configs from an agent. Planned for registry 1.34.0; the console and
-admin API until then.
+From registry 1.34.0. The tenant admin MCP lets an agent, a CI job or a script manage a tenant: namespaces, trust
+configs, principals, grants, audit and usage. The endpoint is `https://api.prego.k8skill.com/v1/admin/mcp`; it takes a
+machine admin token from the STS (audience `prego-admin`).
+
+[`mcp/`](mcp/) has the connect steps and the rules, the tool catalog (`tools.json`, 28 tools), agent skills and
+example calls.
 
 ## Not in the registry
 

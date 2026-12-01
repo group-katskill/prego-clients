@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `mcp/`: the tenant admin MCP 1.0.0 (registry 1.34.0, ADR-0064 phase 1a). The README (endpoint, the admin token
+  from the STS, the rules), `tools.json` (28 tools, the same file as the registry makes), two agent skills
+  (`onboard-gitlab-ci-job`, `grant-read-on-namespace`) and their example calls with fake IDs. The README section
+  "Admin MCP (coming)" is now "Admin MCP" with a link to `mcp/`.
+
 ## [1.5.0] - 2026-12-01
 
 Version 1.5.0 with `prego` 1.5.0: `prego build` push, get, list and promote for build artifacts (ADR-0066), and
