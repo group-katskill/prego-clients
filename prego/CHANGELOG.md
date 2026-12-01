@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   keys are off"). Before, prego also added its generic hint ("you can read it, but you have no grant…"), which could
   give the wrong cause. A 403 without a message keeps the generic hint. This applies to the commands that use the
   registry JSON errors: `build`, `apispec`, `verify`, `keys`, `a2a`, `snippet`, `context` and `sqlite`.
+- `prego go publish`, `prego python publish` and the OCI push: a 403 with a message from the registry now shows only
+  that message, without prego's generic hint. A 403 without a message keeps the hint.
 
 ## [1.5.0] - 2026-12-01
 

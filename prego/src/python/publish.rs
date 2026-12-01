@@ -198,7 +198,7 @@ pub fn publish(
                 let line = answer_line(&res.body);
                 let hint = match s {
                     401 => " (no valid token: check the identity with prego whoami)",
-                    403 => {
+                    403 if crate::snippet::server_message(&res.body).is_none() => {
                         " (no publish grant for this project, or the plan has no Python packages)"
                     }
                     404 => " (unknown tenant or namespace, or no grant)",
