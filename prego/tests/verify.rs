@@ -987,3 +987,106 @@ fn apispec_document_as_published() {
         "/v1/attestations/acme/default/apispec/payments-api/1.4.0"
     );
 }
+
+/// The content step of `build:acme/default/api-cli@bld_1`: the lookup by ID and the two files, one of them
+/// behind a storage link (no token there).
+fn build_content(server_base: &str, a: &[u8], b: &[u8]) -> Vec<MockResponse> {
+    let files = json!([
+        {"name": "api-cli.tar.gz", "size": a.len(), "sha256": hex(&Sha256::digest(a))},
+        {"name": "SHA256SUMS", "size": b.len(), "sha256": hex(&Sha256::digest(b))},
+    ]);
+    vec![
+        sts_ok(),
+        MockResponse::json(
+            200,
+            &json!({"id": "bld_1", "label": "v1.4.0", "files": files}).to_string(),
+        ),
+        MockResponse::bytes(200, "application/octet-stream", a.to_vec()),
+        MockResponse::redirect(&format!("{server_base}/storage/SHA256SUMS?sig=x")),
+        MockResponse::bytes(200, "application/octet-stream", b.to_vec()),
+    ]
+}
+
+#[test]
+fn build_files_publish_and_promote() {
+    let s = Signer::new();
+    let (a, b) = (b"cli bytes".to_vec(), b"sums".to_vec());
+    let subjects = json!([
+        {"name": "api-cli.tar.gz", "digest": {"sha256": hex(&Sha256::digest(&a))}},
+        {"name": "SHA256SUMS", "digest": {"sha256": hex(&Sha256::digest(&b))}},
+    ]);
+    let publish = package_statement("build", "api-cli", "bld_1", subjects.clone());
+    let mut promote = package_statement("build", "api-cli", "v1.4.0", subjects);
+    promote["predicateType"] = "https://prego.k8skill.com/attestation/promote/v1".into();
+    promote["predicate"]["version_id"] = "bld_1".into();
+    promote["predicate"]["publish_attestation_id"] = "att_01".into();
+
+    for (kind, st) in [("publish", &publish), ("promote", &promote)] {
+        let s2 = &s;
+        let st = st.clone();
+        let (a2, b2) = (a.clone(), b.clone());
+        let server = MockServer::start_with(move |base| {
+            let mut v = build_content(base, &a2, &b2);
+            v.push(sts_ok());
+            v.push(attestation(s2.envelope(&st)));
+            v.push(MockResponse::json(200, &s2.jwks()));
+            v
+        });
+        let r = run(
+            &server,
+            &["verify", "build:acme/default/api-cli@bld_1", "--kind", kind],
+        );
+        assert_eq!(r.code, 0, "{kind}: {}", r.stderr);
+        assert!(
+            r.stderr
+                .contains("build:acme/default/api-cli@bld_1: verified"),
+            "{}",
+            r.stderr
+        );
+        let reqs = server.requests();
+        assert_eq!(
+            reqs[1].target,
+            "/v1/build/acme/default/api-cli/lookup?id=bld_1"
+        );
+        assert_eq!(
+            reqs[2].target,
+            "/v1/build/acme/default/api-cli/builds/bld_1/files/api-cli.tar.gz"
+        );
+        assert_eq!(reqs[4].target, "/storage/SHA256SUMS?sig=x");
+        assert!(
+            reqs[4].header("authorization").is_none(),
+            "the storage link got the token"
+        );
+        let q = if kind == "promote" {
+            "?kind=promote"
+        } else {
+            ""
+        };
+        assert_eq!(
+            reqs[6].target,
+            format!("/v1/attestations/acme/default/build/api-cli/bld_1{q}")
+        );
+    }
+
+    // The publish attestation does not pass as a promote one.
+    let (a2, b2, st) = (a.clone(), b.clone(), publish.clone());
+    let s2 = &s;
+    let server = MockServer::start_with(move |base| {
+        let mut v = build_content(base, &a2, &b2);
+        v.push(sts_ok());
+        v.push(attestation(s2.envelope(&st)));
+        v.push(MockResponse::json(200, &s2.jwks()));
+        v
+    });
+    let r = run(
+        &server,
+        &[
+            "verify",
+            "build:acme/default/api-cli@bld_1",
+            "--kind",
+            "promote",
+        ],
+    );
+    assert_eq!(r.code, 1, "{}", r.stderr);
+    assert!(r.stderr.contains("predicate type"), "{}", r.stderr);
+}

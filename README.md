@@ -54,6 +54,7 @@ Prego hosts these types. The `prego` tools work with all of them. Each type has 
 | [Keys and Certificates](artifact-types/keys/) | `prego keys` | Trial, Indie, Org, Publisher |
 | [A2A Agent Cards](artifact-types/a2a/) | `prego a2a` | Trial, Indie, Org, Publisher |
 | [API specs (OpenAPI, GraphQL)](artifact-types/apispec/) | `prego apispec` | Trial, Indie, Org, Publisher |
+| [Build artifacts](artifact-types/build/) | `prego build` | Trial, Indie, Org, Publisher |
 
 The Consumer plan publishes no type. A Consumer tenant reads every type through grants from other tenants.
 
@@ -132,7 +133,7 @@ SHA-256 sum of the download and never uses `sudo`:
 
 ```sh
 curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-sh install.sh                    # or: sh install.sh --version 1.4.0 --dir /usr/local/bin
+sh install.sh                    # or: sh install.sh --version 1.5.0 --dir /usr/local/bin
 ```
 
 Or from [crates.io](https://crates.io/crates/prego) with Cargo (all five crates are there at 1.3.0, with the alias
@@ -170,7 +171,7 @@ and the signature is in the public Sigstore transparency log. `SHA256SUMS.sigsto
 Check the signature, then the sums (cosign 3.0 or later):
 
 ```sh
-V=1.4.0
+V=1.5.0
 base=https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v$V
 curl -fsSLO "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json" \
   -O "$base/prego-clients-x86_64-unknown-linux-musl.tar.gz"
@@ -571,6 +572,29 @@ prego apispec diff acme/payments-api@1.3.0 acme/payments-api@1.4.0
   fields, arguments, enum values, union members and directives, by schema coordinate (`Query.user(id:)`).
 
 The [API specs quickstart](artifact-types/apispec/quickstart.md) has the checks, CI and the errors.
+
+## Build artifacts
+
+From prego 1.5.0 and the registry with ADR-0066. The output of CI pipelines (archives, binaries, `SHA256SUMS`,
+reports), uploaded by a CI job with its own identity. A build expires after the namespace window (3 to 360 days,
+default 30) unless it is promoted with a label.
+
+```sh
+prego build push acme/ci/api-cli dist/* --promote "$TAG" --release-url "$RELEASE_URL"   # a release
+prego build push acme/ci/api-test-reports reports/junit.xml --expires-in 7                # CI output
+prego build get acme/ci/api-cli --commit "$GITHUB_SHA" --out dist
+prego build list acme/ci/api-cli --promoted
+prego build promote acme/ci/api-cli v1.4.0 --commit 9f2c1ab
+```
+
+- Each file is sent in parts of at most 95 MiB, with its sha256; Prego checks it again. `get` checks the sha256 of
+  each file and does not replace a file that exists.
+- CI and SPIFFE identities can upload. People and API keys can upload only when the namespace allows it.
+- Prego does not mirror GitHub or GitLab releases: the release job pushes its files, and `--release-url` links the
+  build to the forge release.
+
+The [Build artifacts quickstart](artifact-types/build/quickstart.md) has the selectors, the expiry, CI jobs and the
+errors.
 
 ## Admin MCP (coming)
 

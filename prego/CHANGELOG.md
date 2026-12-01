@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-01
+
+Version 1.5.0 (minor).
+
+### Added
+
+- `prego build` (ADR-0066, build artifacts; needs the registry with ADR-0066, 1.33.0):
+  - `push <stream> <file>... [--promote <label>] [--release-url <url>] [--message <text>] [--expires-in <days>]`
+    uploads 1 to 32 files as one build, in parts of at most 95 MiB, with the sha256 of each file computed first. A
+    refused file (Prego computed another sha256) cancels the upload; nothing is stored. It prints the build ID.
+  - `get <stream> <build-id>|--commit <sha>|--run <id>|--label <label>|--latest [--ref <ref>] [--out <folder>]
+    [--no-verify]` downloads the files of one build and checks the sha256 of each one against the file list. It
+    follows the 60 s storage link without the token, and it does not replace a file that exists. (ADR-0066 names
+    the label selector `--version`; that is prego's global flag, so the option is `--label`.)
+  - `list <stream> [--commit] [--ref] [--run] [--promoted] [--limit] [--json]` and
+    `promote <stream> <build-id> <label>` or `promote <stream> <label> --commit <sha>`.
+  - Checks before any request: file names (`[A-Za-z0-9._+-]`, 1 to 128, not starting with `.`, unique), regular
+    files only, `--release-url` (`https://`, at most 2,048 characters, no user name), `--expires-in` (3 to 360),
+    the label and the selectors.
+  - `push` opens each file once without following a symbolic link (`O_NOFOLLOW`) and checks the type on the open
+    file, so a link or a FIFO put in place during the run is not read. Before it sends a file, it checks that the
+    file is still the one it hashed (same device, inode and size).
+  - `get` never replaces a file, also one that appears during the download: the file is put in place with a hard
+    link (or a copy to a new file). It refuses a file list with the same name two times, and it does not delete or
+    use a temporary file `.<name>.prego-tmp` from an earlier run.
+- `prego verify build:<tenant>/<namespace>/<stream>@<build-id>` (api.md section 16.3): the content step downloads
+  each file of the build (the storage link without the token, nothing written to disk) and compares its sha256 with
+  the subject of that file. `--kind promote` checks the promote attestation: its `version` is the label, so prego
+  checks `version_id` against the build ID. The facts also show `promoted_at` and `publish_attestation_id`.
+
 ## [1.4.0] - 2026-11-30
 
 Version 1.4.0 (minor).

@@ -1,0 +1,46 @@
+# On a release tag: build, make the GitHub release, and push the same files to Prego, promoted with the tag.
+# The job uses its own OIDC identity: no stored Prego secret. The build gets a publish attestation with the
+# repository, the tag ref, the commit and the run.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      PREGO_VERSION: "1.5.0"
+      PREGO_TARGET: x86_64-unknown-linux-musl
+      PREGO_TENANT: acme
+      PREGO_EDGE_CODE: k7mq
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          make dist
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*
+      # Install prego and check the SHA-256 sum of the archive.
+      - name: Install prego
+        run: |
+          base="https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v${PREGO_VERSION}"
+          file="prego-${PREGO_TARGET}.tar.gz"
+          curl -fsSLO "${base}/${file}"
+          curl -fsSLO "${base}/${file}.sha256"
+          sha256sum -c "${file}.sha256"
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "${file}" -C "$HOME/.local/bin" prego
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Push the release files to Prego
+        run: |
+          prego build push acme/ci/api-cli dist/* \
+            --promote "$GITHUB_REF_NAME" \
+            --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"

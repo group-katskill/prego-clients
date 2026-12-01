@@ -67,6 +67,22 @@ pub fn fetch(
             let (v, h) = crate::apispec::checked_version(globals, env, &r)?;
             version_hash(v, &h)
         }
+        "build" => {
+            let stream = format!("{}/{}/{}", t.tenant, t.namespace, t.name);
+            let (id, files) = crate::build::commands::hashed_build(globals, env, &stream, t.version.as_deref())?;
+            Ok(Content {
+                version: id,
+                subjects: files
+                    .into_iter()
+                    .map(|(name, sha)| Subject {
+                        name,
+                        digest: vec![("sha256".into(), sha)],
+                    })
+                    .collect(),
+                go_h1: None,
+                name: None,
+            })
+        }
         "oci" => oci(globals, env, t, registry),
         "cargo" => super::registries::cargo(globals, env, t, registry),
         "npm" => super::registries::npm(globals, env, t, registry),
