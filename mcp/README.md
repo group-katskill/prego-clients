@@ -29,7 +29,10 @@ You need `prego` 1.6.0 or later, set up for your tenant as for `prego login` (te
    `prego-admin-mcp`), and it is good for 15 minutes. `prego` keeps the session in the OS keychain and gets a new
    token when one is needed. The token never goes in a config file.
 
-   For Claude Code, add the server with a `headersHelper`. Claude Code runs the helper at each connection:
+   For Claude Code, add the server with a `headersHelper`. Claude Code runs the helper at each connection, and again
+   when a tool call gets `401` or `403` (see
+   [Use dynamic headers](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) in the
+   Claude Code docs). `prego mcp-header` gives a new token when the stored one is near its end:
 
    ```sh
    claude mcp add-json --scope user prego-admin \

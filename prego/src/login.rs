@@ -50,7 +50,7 @@ pub fn login(
     .map_err(|e| e.to_string())?;
     show_code(&config, &code, "prego login", no_browser, env);
 
-    let info = session::wait_for_approval(
+    let approved = session::wait_for_approval(
         &http,
         &config,
         device.store.as_ref(),
@@ -59,9 +59,13 @@ pub fn login(
         &sleep,
     )
     .map_err(|e| e.to_string())?;
+    let info = approved.info;
     eprintln!();
     eprintln!("Logged in to tenant {}.", config.tenant);
     print_session(&info, device.store.name());
+    if let Some(w) = approved.warning {
+        eprintln!("Warning: {w}.");
+    }
     if let Some(n) = other_source_note(&config, env) {
         eprintln!("{n}");
     }
@@ -119,7 +123,7 @@ pub fn login_admin(
     };
     show_code(&config, &code, command, no_browser, env);
 
-    let info = session::wait_for_admin_approval(
+    let approved = session::wait_for_admin_approval(
         &http,
         &config,
         device.store.as_ref(),
@@ -128,9 +132,13 @@ pub fn login_admin(
         &sleep,
     )
     .map_err(|e| e.to_string())?;
+    let info = approved.info;
     eprintln!();
     eprintln!("Admin session for tenant {} is ready.", config.tenant);
     print_session(&info, device.store.name());
+    if let Some(w) = approved.warning {
+        eprintln!("Warning: {w}.");
+    }
     if write && info.admin_access.as_deref() == Some("read") {
         eprintln!("Note: the approval gave read access only.");
     }
@@ -187,6 +195,14 @@ pub fn logout(globals: &[&str], admin: bool, env: &dyn Env) -> Result<(), String
             "The session is deleted from this computer, but Prego did not confirm that it is ended ({e}). \
              Revoke it in the console: Settings, Your sessions."
         ),
+    }
+    if !admin
+        && matches!(
+            session::admin_status(&config, device.store.as_ref()),
+            Ok(Some(_))
+        )
+    {
+        eprintln!("The admin session is still active. Run prego logout --admin to end it.");
     }
     Ok(())
 }

@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `has_session` counts only the package session, so an admin session never gives a registry token.
   `SessionInfo.admin_access` is `read` or `write` for an admin session.
 
+### Changed
+
+- `wait_for_approval` returns `Approved { info, warning }` (was `SessionInfo`). An older session of the same kind on
+  this computer is ended at the STS (`/revoke`, best effort) after the new one is stored, and its cached tokens are
+  deleted; `warning` is set when the STS does not confirm the end.
+
 ## [1.5.0] - 2026-12-01
 
 Version 1.5.0 with `prego` 1.5.0 (`prego build`).

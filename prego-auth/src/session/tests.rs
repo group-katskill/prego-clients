@@ -109,7 +109,9 @@ fn login_sends_the_wire_shapes_and_stores_the_session() {
         v.push(d.as_secs());
         slept.set(v);
     };
-    let info = wait_for_approval(&http(), &cfg, &store, &code, &|| 1_000_000, &sleep).unwrap();
+    let info = wait_for_approval(&http(), &cfg, &store, &code, &|| 1_000_000, &sleep)
+        .unwrap()
+        .info;
     assert_eq!(info.id, "dvs_1");
     assert_eq!(info.name.as_deref(), Some("prego-cli on laptop"));
     // slow_down adds 5 s to the interval.
@@ -531,7 +533,8 @@ fn an_admin_session_is_kept_apart_and_refreshes_with_the_admin_audience() {
         &|| 1_000_000,
         &no_sleep,
     )
-    .unwrap();
+    .unwrap()
+    .info;
     // The approval narrowed write to read: the token claim tells.
     assert_eq!(info.admin_access.as_deref(), Some("read"));
     assert!(info.access.is_empty());
@@ -624,4 +627,76 @@ fn admin_logout_leaves_the_package_session() {
         admin_logout(&http(), &cfg, store.as_ref(), &no_sleep).unwrap(),
         Logout::NoSession
     );
+}
+
+#[test]
+fn a_new_login_ends_the_older_session_of_the_same_kind() {
+    let server = MockServer::start(vec![
+        start_answer(),
+        token_answer("reg-1", "rt-1", true),
+        start_answer(),
+        admin_answer("adm-1", "rt-a1"),
+        start_answer(),
+        admin_answer("adm-2", "rt-a2"),
+        MockResponse::json(200, "{}"),
+        start_answer(),
+        token_answer("reg-2", "rt-2", true),
+        MockResponse::json(500, r#"{"error":"server_error"}"#),
+        MockResponse::json(500, r#"{"error":"server_error"}"#),
+        MockResponse::json(500, r#"{"error":"server_error"}"#),
+    ]);
+    let store = Arc::new(MemStore::default());
+    let cfg = logged_in(&server, &store);
+    // The first admin login: no older admin session, nothing to end. The package session is another kind.
+    let code = start_admin(&http(), &cfg, "c", false, &no_sleep).unwrap();
+    let a = wait_for_admin_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(a.warning, None);
+    // A second admin login: the new session is stored, then the older one is ended at the STS.
+    let code = start_admin(&http(), &cfg, "c", true, &no_sleep).unwrap();
+    let a = wait_for_admin_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(a.warning, None);
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 7);
+    assert_eq!(reqs[6].target, "/v1/sts/device/e/k7mq/revoke");
+    assert_eq!(reqs[6].form()["refresh_token"], "rt-a1");
+    let text = store.load(&admin_session_key(&cfg)).unwrap().unwrap();
+    assert!(text.contains("rt-a2") && !text.contains("rt-a1"));
+    // The package session is not touched by the admin logins.
+    assert_eq!(refresh_token_in(&store, &cfg), "rt-1");
+
+    // A second package login whose revoke fails: the new session stays, with a warning only.
+    let code = start(&http(), &cfg, "c", &Access::request(false), &no_sleep).unwrap();
+    let a = wait_for_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(refresh_token_in(&store, &cfg), "rt-2");
+    let w = a.warning.expect("a warning");
+    assert!(
+        w.contains("dvs_1") && w.contains("Settings, Your sessions"),
+        "{w}"
+    );
+    assert!(!w.contains("rt-1"), "{w}");
+    assert_eq!(server.requests()[9].form()["refresh_token"], "rt-1");
 }

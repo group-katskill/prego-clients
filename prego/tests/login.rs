@@ -396,6 +396,16 @@ fn admin_login_header_status_logout() {
         )
     );
 
+    // A plain logout has no package session to end, and says that the admin session is still active.
+    let r = run(&["logout"], &vars);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stderr
+            .contains("The admin session is still active. Run prego logout --admin to end it."),
+        "{}",
+        r.stderr
+    );
+
     // The registry tools never use the admin session.
     let r = run(&["token"], &vars);
     assert_ne!(r.code, 0);

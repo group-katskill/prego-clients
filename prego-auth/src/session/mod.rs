@@ -174,6 +174,16 @@ pub struct SessionInfo {
     pub admin_access: Option<String>,
 }
 
+/// The result of an approved login: the new session, and a warning when an older session of the same kind on this
+/// computer could not be ended at the STS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Approved {
+    /// The new session.
+    pub info: SessionInfo,
+    /// Set when the older session was replaced here but the STS did not confirm that it ended.
+    pub warning: Option<String>,
+}
+
 /// The answer to `start`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct DeviceCode {
@@ -385,7 +395,7 @@ pub fn wait_for_approval(
     code: &DeviceCode,
     now: &dyn Fn() -> i64,
     sleep: &dyn Fn(Duration),
-) -> Result<SessionInfo, Error> {
+) -> Result<Approved, Error> {
     wait(http, config, store, code, Kind::Package, now, sleep)
 }
 
@@ -398,7 +408,7 @@ pub fn wait_for_admin_approval(
     code: &DeviceCode,
     now: &dyn Fn() -> i64,
     sleep: &dyn Fn(Duration),
-) -> Result<SessionInfo, Error> {
+) -> Result<Approved, Error> {
     wait(http, config, store, code, Kind::Admin, now, sleep)
 }
 
@@ -410,7 +420,7 @@ fn wait(
     kind: Kind,
     now: &dyn Fn() -> i64,
     sleep: &dyn Fn(Duration),
-) -> Result<SessionInfo, Error> {
+) -> Result<Approved, Error> {
     let again = match kind {
         Kind::Package => "prego login",
         Kind::Admin => "prego login --admin",
@@ -432,8 +442,27 @@ fn wait(
         let sent_at = now();
         let res = send_rate_limited(|| http.post_form(&url, &fields), sleep)?;
         if res.status == 200 {
+            // An older session of the same kind on this computer: the new one is stored first, then the old
+            // one is ended at the STS (best effort) and its cached tokens are deleted. Else it stays live on the
+            // server and counts against the session caps.
+            let old = load_record(config, store, kind).ok().flatten();
             let (info, _) = save_answer(config, store, kind, &res, None, sent_at, None)?;
-            return Ok(info);
+            let warning = old.and_then(|old| {
+                let kept = token_key(config, kind, None);
+                for k in old.token_keys.iter().filter(|k| **k != kept) {
+                    let _ = store.delete(k);
+                }
+                revoke(http, config, &old.refresh_token, sleep)
+                    .err()
+                    .map(|e| {
+                        format!(
+                            "the older session {} was replaced on this computer, but Prego did not confirm that \
+                             it ended ({e}). Revoke it in the console: Settings, Your sessions",
+                            old.session.id
+                        )
+                    })
+            });
+            return Ok(Approved { info, warning });
         }
         match failure(&res).0.as_deref() {
             Some("authorization_pending") => {}
@@ -796,6 +825,23 @@ pub fn admin_logout(
     logout_kind(http, config, store, Kind::Admin, sleep)
 }
 
+/// Ends the session of `refresh_token` at the STS (`/revoke`, RFC 7009 shape).
+fn revoke(
+    http: &Http,
+    config: &Config,
+    refresh_token: &str,
+    sleep: &dyn Fn(Duration),
+) -> Result<(), Error> {
+    let url = device_url(config, "revoke")?;
+    let fields = [("refresh_token", refresh_token)];
+    let res = sts::send_with_retry(|| http.post_form(&url, &fields), sleep)?;
+    if res.status == 200 {
+        Ok(())
+    } else {
+        Err(sts_error(&res, &config.tenant))
+    }
+}
+
 fn logout_kind(
     http: &Http,
     config: &Config,
@@ -806,15 +852,7 @@ fn logout_kind(
     let Some(record) = load_record(config, store, kind)? else {
         return Ok(Logout::NoSession);
     };
-    let remote = device_url(config, "revoke").and_then(|url| {
-        let fields = [("refresh_token", record.refresh_token.as_str())];
-        let res = sts::send_with_retry(|| http.post_form(&url, &fields), sleep)?;
-        if res.status == 200 {
-            Ok(())
-        } else {
-            Err(sts_error(&res, &config.tenant))
-        }
-    });
+    let remote = revoke(http, config, &record.refresh_token, sleep);
     delete_all(config, store, kind, Some(&record))
         .map_err(|e| Error::Storage(format!("cannot delete the login session: {e}")))?;
     Ok(match remote {

@@ -14,9 +14,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `prego mcp-header`: prints `{"Authorization":"Bearer <admin MCP session token>"}`, the JSON object that a Claude
   Code `headersHelper` reads. The token (15 minutes) is kept and used again while it is fresh.
 - `prego logout --admin` ends the admin session. `prego status` shows the package session and the admin session.
+  A plain `prego logout` says when an admin session is still active.
 
 ### Changed
 
+- A new `prego login` (or `prego login --admin`) ends the older session of the same kind on this computer at the STS
+  after it stores the new one, and deletes the older session's cached tokens. Before, the older session stayed live
+  on the server until it expired, and counted against the session caps (10 sessions; 3 admin sessions). If the STS
+  does not confirm the end, `prego` shows a warning; the new session stays.
 - `prego login` (also with `--admin`) shows the approval page with the code in it (`verification_uri_complete`) when
   the STS gives one, so the person does not have to type the code. The code is still shown, to check on the page.
 
