@@ -685,6 +685,8 @@ fn registry_error(what: &str, res: &FullResponse, status: u16) -> String {
             ". An adapter version is written one time only. Push the adapter with a new version (tag)"
         }
         (_, _, "adapter_invalid") => ". The registry refused the adapter. Correct it and push again",
+        // A 403 with a message from the registry shows only that message.
+        (403, _, _) if !message.is_empty() => "",
         _ => hint_for(status, code),
     };
     let mut out = format!("prego: {what}: HTTP {status}");
@@ -772,6 +774,27 @@ impl Write for HashingFile<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_403_with_a_message_has_no_hint() {
+        let r = |body: &str| FullResponse {
+            status: 403,
+            headers: vec![],
+            body: body.into(),
+        };
+        assert_eq!(
+            registry_error(
+                "push",
+                &r(r#"{"errors":[{"code":"DENIED","message":"uploads are off"}]}"#),
+                403
+            ),
+            "prego: push: HTTP 403 DENIED: uploads are off"
+        );
+        assert!(
+            registry_error("push", &r(r#"{"errors":[{"code":"DENIED"}]}"#), 403)
+                .ends_with("or the tenant is over its storage quota")
+        );
+    }
 
     #[test]
     fn part_sizes() {

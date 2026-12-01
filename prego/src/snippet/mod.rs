@@ -425,6 +425,25 @@ pub(crate) fn expect_exit(res: &FullResponse, what: &str) {
     }
 }
 
+/// The message in a JSON error body of the registry (`error.message`, `message`, `errors[0].message` or a string
+/// `error`), if it has one. A `403` with a message shows only that message, without prego's generic hint.
+pub(crate) fn server_message(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let message = [
+        v.pointer("/error/message"),
+        v.get("message"),
+        v.pointer("/errors/0/message"),
+        v.get("error"),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(Value::as_str)
+    .map(str::trim)
+    .find(|m| !m.is_empty())
+    .map(str::to_string);
+    message
+}
+
 pub(crate) fn mismatch_exit(what: &str, local: &str, want: &str) -> ! {
     eprintln!("prego: {what}: the version hash is {local}, not the expected {want}");
     std::process::exit(EXIT_EXPECT);
@@ -1020,5 +1039,23 @@ mod tests {
                 "prego: p: 403 forbidden (you can read it, but you have no publish grant"
             )
         );
+    }
+
+    #[test]
+    fn server_messages() {
+        assert_eq!(
+            server_message(r#"{"error":{"code":"forbidden","message":"off"}}"#).as_deref(),
+            Some("off")
+        );
+        assert_eq!(
+            server_message(r#"{"errors":[{"code":"DENIED","message":"no push"}]}"#).as_deref(),
+            Some("no push")
+        );
+        assert_eq!(server_message(r#"{"error":"off"}"#).as_deref(), Some("off"));
+        assert_eq!(
+            server_message(r#"{"error":{"code":"x","message":" "}}"#),
+            None
+        );
+        assert_eq!(server_message("<html>forbidden</html>"), None);
     }
 }

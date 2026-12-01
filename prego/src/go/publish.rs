@@ -479,7 +479,9 @@ fn refused(what: &str, r: &FullResponse) -> String {
     let hint = match r.status {
         401 => " (the identity was refused; check the tenant and the identity source)",
         404 => " (no grant on this module in this namespace, or the namespace does not exist)",
-        403 => " (you can read this module but not publish it, or a plan or quota limit applies)",
+        403 if crate::snippet::server_message(body).is_none() => {
+            " (you can read this module but not publish it, or a plan or quota limit applies)"
+        }
         _ => "",
     };
     if body.is_empty() {
@@ -654,6 +656,23 @@ fn send_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_403_with_a_message_has_no_hint() {
+        let r = |body: &str| FullResponse {
+            status: 403,
+            headers: vec![],
+            body: body.into(),
+        };
+        assert_eq!(
+            refused(
+                "publish refused",
+                &r(r#"{"error":{"message":"uploads are off"}}"#)
+            ),
+            r#"prego: publish refused: HTTP 403: {"error":{"message":"uploads are off"}}"#
+        );
+        assert!(refused("publish refused", &r("")).ends_with("or a plan or quota limit applies)"));
+    }
 
     #[test]
     fn module_lines() {
