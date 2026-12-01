@@ -213,17 +213,21 @@ fn push(
         .min(MAX_PART);
     let min = open["part_size_min"].as_u64().unwrap_or(1);
     let part = DEFAULT_PART.clamp(min.min(max), max);
-    let result = send_files(api, r, &id, set, &open, part).and_then(|()| {
-        api.write_json(
-            "POST",
-            &format!("{}/uploads/{}/commit", base(r), seg(&id)),
-            &json!({}),
-            &format!("commit the upload to {}", long(r)),
-        )
-    });
+    // `true` with the error: the commit was sent, so Prego may have stored the build before the error.
+    let result = send_files(api, r, &id, set, &open, part)
+        .map_err(|e| (e, false))
+        .and_then(|()| {
+            api.write_json(
+                "POST",
+                &format!("{}/uploads/{}/commit", base(r), seg(&id)),
+                &json!({}),
+                &format!("commit the upload to {}", long(r)),
+            )
+            .map_err(|e| (e, true))
+        });
     let build = match result {
         Ok(b) => b,
-        Err(e) => {
+        Err((e, committed)) => {
             // The session cannot be committed now; free its bytes.
             let _ = api.send(
                 "DELETE",
@@ -231,7 +235,13 @@ fn push(
                 None,
                 Body::Empty,
             );
-            return Err(format!("{e} The upload was cancelled; nothing was stored."));
+            if !committed {
+                return Err(format!("{e} The upload was cancelled; nothing was stored."));
+            }
+            return Err(format!(
+                "{e} The upload was cancelled. If the commit reached Prego before the error, check with \
+                 `prego build list`."
+            ));
         }
     };
     let bid = text(&build["id"]);
@@ -269,8 +279,15 @@ fn send_files(
             })
             .map(|x| text(&x["index"]))
             .ok_or_else(|| format!("prego: the upload answer has no index for {}", f.name))?;
-        let mut file =
-            std::fs::File::open(&f.path).map_err(|e| format!("prego: {}: {e}", f.path))?;
+        // Opened again without following a link; it must be the file that was hashed (same device and inode,
+        // same size), so a file swapped in after the hash is never sent.
+        let (mut file, meta) = super::open_regular(&f.path).map_err(|e| format!("prego: {e}"))?;
+        if super::file_id(&meta) != f.id || meta.len() != f.size {
+            return Err(format!(
+                "prego: {}: the file was changed or replaced after prego computed its sha256. Nothing of it was sent.",
+                f.path
+            ));
+        }
         let mut buf = Vec::new();
         for (n, (offset, len)) in parts(f.size, part).into_iter().enumerate() {
             if len == 0 {
@@ -304,7 +321,7 @@ fn send_files(
                 let v: Value = serde_json::from_str(&res.body).unwrap_or(Value::Null);
                 if res.status == 422 && v["error"]["code"] == "digest_mismatch" {
                     return Err(format!(
-                        "prego: {}: the bytes that Prego received do not have the sha256 that prego computed \\
+                        "prego: {}: the bytes that Prego received do not have the sha256 that prego computed \
                          before the upload. Did the file change during the upload?",
                         f.path
                     ));
@@ -472,12 +489,18 @@ fn get(api: &Api, r: &SnipRef, build: &Value, out: &str, no_verify: bool) -> Res
         .ok_or_else(|| format!("prego: {} {id}: the answer has no file list", long(r)))?;
     let dir = PathBuf::from(out);
     // Every name is checked, and no file is replaced, before any download.
-    let mut plan = Vec::new();
+    let mut plan: Vec<(String, PathBuf, String, Option<u64>)> = Vec::new();
     for f in files {
         let name = f["name"].as_str().unwrap_or("").to_string();
         super::check_file_name(&name).map_err(|e| format!("prego: {} {id}: {e}", long(r)))?;
+        if plan.iter().any(|(n, ..)| *n == name) {
+            return Err(format!(
+                "prego: {} {id}: the file list has the name {name} two times",
+                long(r)
+            ));
+        }
         let target = dir.join(&name);
-        if target.exists() {
+        if target.symlink_metadata().is_ok() {
             return Err(format!(
                 "prego: {}: the file exists; prego build get does not replace files",
                 target.display()
@@ -524,12 +547,22 @@ fn download(
 ) -> Result<(), String> {
     use sha2::Digest;
     let tmp = target.with_file_name(format!(".{name}.prego-tmp"));
-    let _ = std::fs::remove_file(&tmp);
+    // create_new: an existing temporary file (from a run that stopped, or another prego) is not deleted or used.
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&tmp)
-        .map_err(|e| format!("prego: {}: {e}", tmp.display()))?;
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                format!(
+                    "prego: {}: the file exists (from an earlier prego build get that stopped?). \
+                     Remove it and try again",
+                    tmp.display()
+                )
+            } else {
+                format!("prego: {}: {e}", tmp.display())
+            }
+        })?;
     let max = size
         .unwrap_or(super::MAX_FILE_BYTES)
         .min(super::MAX_FILE_BYTES);
@@ -559,14 +592,51 @@ fn download(
         Ok(())
     });
     match check {
-        Ok(()) => {
-            std::fs::rename(&tmp, target).map_err(|e| format!("prego: {}: {e}", target.display()))
-        }
+        Ok(()) => place(&tmp, target),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
         }
     }
+}
+
+/// Puts the checked temporary file at `target` and never replaces a file there: a hard link fails when the
+/// target exists (also one that appeared after the first check). Where hard links do not work, the bytes are
+/// copied to a target opened with `create_new`. The temporary file is removed in every case.
+fn place(tmp: &Path, target: &Path) -> Result<(), String> {
+    let exists = |t: &Path| {
+        format!(
+            "prego: {}: the file exists; prego build get does not replace files",
+            t.display()
+        )
+    };
+    let result = match std::fs::hard_link(tmp, target) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(exists(target)),
+        Err(_) => copy_new(tmp, target).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                exists(target)
+            } else {
+                format!("prego: {}: {e}", target.display())
+            }
+        }),
+    };
+    let _ = std::fs::remove_file(tmp);
+    result
+}
+
+fn copy_new(tmp: &Path, target: &Path) -> std::io::Result<()> {
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)?;
+    let copied = std::fs::File::open(tmp)
+        .and_then(|mut src| std::io::copy(&mut src, &mut out))
+        .and_then(|_| out.sync_all());
+    if copied.is_err() {
+        let _ = std::fs::remove_file(target);
+    }
+    copied
 }
 
 // ---- list ----
@@ -581,8 +651,8 @@ pub fn list_text(answer: &Value) -> String {
     for b in &items {
         let commit = b["commit"]
             .as_str()
-            .map(|c| &c[..c.len().min(12)])
-            .unwrap_or("-");
+            .map(|c| c.chars().take(12).collect::<String>())
+            .unwrap_or_else(|| "-".into());
         let state = match b["label"].as_str() {
             Some(l) => format!("promoted {l}"),
             None => format!("expires {}", text(&b["expires_at"])),
@@ -650,5 +720,30 @@ mod tests {
         assert!(t.contains("bld_2  2026-11-26T09:00:00Z  workload   -             -  expires 2026-12-26T09:00:00Z  1 files  5 B"), "{t}");
         assert!(t.ends_with("(more: the next page starts before bld_2)\n"));
         assert_eq!(list_text(&json!({"items": []})), "(no builds)\n");
+        // A commit that is not ASCII does not panic; it is cut at 12 characters.
+        let t = list_text(&json!({"items": [{"id": "bld_3", "commit": "ééééééééééééé"}]}));
+        assert!(t.contains("bld_3") && t.contains("éééééééééééé "), "{t}");
+    }
+
+    #[test]
+    fn place_never_replaces_a_file() {
+        let d = prego_auth::testing::TempDir::new("prego-build-place");
+        let (tmp, target) = (d.join(".a.bin.prego-tmp"), d.join("a.bin"));
+        std::fs::write(&tmp, b"new").unwrap();
+        std::fs::write(&target, b"old").unwrap();
+        assert!(place(&tmp, &target)
+            .unwrap_err()
+            .contains("does not replace files"));
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
+        assert!(!tmp.exists());
+        std::fs::write(&tmp, b"new").unwrap();
+        let fresh = d.join("b.bin");
+        place(&tmp, &fresh).unwrap();
+        assert_eq!(std::fs::read(&fresh).unwrap(), b"new");
+        assert!(!tmp.exists());
+        // The copy path (no hard links) does not replace a file either.
+        std::fs::write(&tmp, b"new").unwrap();
+        assert!(copy_new(&tmp, &target).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
     }
 }

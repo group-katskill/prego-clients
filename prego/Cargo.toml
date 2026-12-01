@@ -41,5 +41,10 @@ toml_edit = { version = "0.25", default-features = false, features = ["parse", "
 # `prego sqlite`: SQLite (public domain), compiled in. The online backup API, VACUUM INTO and the checks.
 rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled", "backup"] }
 
+# `prego build push`: O_NOFOLLOW and O_NONBLOCK, so a symbolic link is never followed and a FIFO never blocks.
+# Already in Cargo.lock through other crates.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 prego-auth = { version = "1.5.0", path = "../prego-auth", default-features = false, features = ["test-support"] }

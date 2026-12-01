@@ -398,3 +398,42 @@ fn list_and_promote_by_commit() {
         json!({"label": "v1.4.0"})
     );
 }
+
+#[test]
+fn get_refuses_a_left_over_temp_file_and_duplicate_names() {
+    let dir = TempDir::new("prego-build-tmp");
+    std::fs::write(dir.join(".a.bin.prego-tmp"), b"keep").unwrap();
+    let one = json!([{"name": "a.bin", "size": 3, "sha256": sha(b"abc")}]);
+    let two = json!([
+        {"name": "b.bin", "size": 3, "sha256": sha(b"abc")},
+        {"name": "b.bin", "size": 3, "sha256": sha(b"abc")}
+    ]);
+    let server = MockServer::start(vec![
+        sts_ok(),
+        MockResponse::json(200, &build("bld_09", None, one).to_string()),
+        sts_ok(),
+        MockResponse::json(200, &build("bld_10", None, two).to_string()),
+    ]);
+    let r = run(
+        &server,
+        &dir,
+        &["build", "get", "acme/ci/api-cli", "bld_09"],
+    );
+    assert_eq!(r.code, 1);
+    assert!(r.stderr.contains("Remove it and try again"), "{}", r.stderr);
+    assert_eq!(
+        std::fs::read(dir.join(".a.bin.prego-tmp")).unwrap(),
+        b"keep"
+    );
+    assert!(!dir.join("a.bin").exists());
+    let r = run(
+        &server,
+        &dir,
+        &["build", "get", "acme/ci/api-cli", "bld_10"],
+    );
+    assert_eq!(r.code, 1);
+    assert!(r.stderr.contains("two times"), "{}", r.stderr);
+    assert!(!dir.join("b.bin").exists());
+    // No file was downloaded: only the token and the lookup, two times.
+    assert_eq!(server.requests().len(), 4);
+}

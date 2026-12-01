@@ -24,13 +24,61 @@ pub const DEFAULT_PART: u64 = 64 * 1024 * 1024;
 /// The largest file of any plan (Publisher, 5 GiB; api.md section 16.1).
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 
-/// One file of a build: the name in the build, the path on disk, the size and the sha256 (hex).
+/// One file of a build: the name in the build, the path on disk, the size and the sha256 (hex), and the file
+/// identity (device and inode on Unix) of the file that was hashed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildFile {
     pub name: String,
     pub path: String,
     pub size: u64,
     pub sha256: String,
+    pub id: Option<(u64, u64)>,
+}
+
+/// Opens a regular file to read. The last part of the path must not be a symbolic link (`O_NOFOLLOW`), and the
+/// type check is made on the open handle (`fstat`), so a link or a FIFO put in place after a check is never read.
+/// `O_NONBLOCK` keeps the open of a FIFO from waiting; the type check then refuses it.
+pub(crate) fn open_regular(p: &str) -> Result<(std::fs::File, std::fs::Metadata), String> {
+    let mut o = std::fs::OpenOptions::new();
+    o.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(not(unix))]
+    {
+        let m = std::fs::symlink_metadata(p).map_err(|e| format!("{p}: {e}"))?;
+        if m.file_type().is_symlink() {
+            return Err(format!("{p}: a symbolic link; give the file it points to"));
+        }
+    }
+    let f = o.open(p).map_err(|e| {
+        #[cfg(unix)]
+        if e.raw_os_error() == Some(libc::ELOOP) {
+            return format!("{p}: a symbolic link; give the file it points to");
+        }
+        format!("{p}: {e}")
+    })?;
+    let meta = f.metadata().map_err(|e| format!("{p}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{p}: not a regular file"));
+    }
+    Ok((f, meta))
+}
+
+/// The device and inode of an open file (Unix), to see that a file opened again is the same file.
+pub(crate) fn file_id(meta: &std::fs::Metadata) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((meta.dev(), meta.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        None
+    }
 }
 
 /// The name of a file in a build (api.md section 16.1): one path segment, `[A-Za-z0-9._+-]`, 1 to 128
@@ -86,13 +134,6 @@ pub fn collect(paths: &[String]) -> Result<Vec<BuildFile>, String> {
     }
     let mut out: Vec<BuildFile> = Vec::with_capacity(paths.len());
     for p in paths {
-        let meta = std::fs::symlink_metadata(p).map_err(|e| format!("{p}: {e}"))?;
-        if meta.file_type().is_symlink() {
-            return Err(format!("{p}: a symbolic link; give the file it points to"));
-        }
-        if !meta.is_file() {
-            return Err(format!("{p}: not a regular file"));
-        }
         let name = Path::new(p)
             .file_name()
             .and_then(|n| n.to_str())
@@ -105,7 +146,7 @@ pub fn collect(paths: &[String]) -> Result<Vec<BuildFile>, String> {
                 other.path
             ));
         }
-        let mut f = std::fs::File::open(p).map_err(|e| format!("{p}: {e}"))?;
+        let (mut f, meta) = open_regular(p)?;
         let (sha256, size) = hash_reader(&mut f).map_err(|e| format!("{p}: {e}"))?;
         if size != meta.len() {
             return Err(format!("{p}: the file changed while prego read it"));
@@ -115,6 +156,7 @@ pub fn collect(paths: &[String]) -> Result<Vec<BuildFile>, String> {
             path: p.clone(),
             size,
             sha256,
+            id: file_id(&meta),
         });
     }
     Ok(out)
@@ -308,6 +350,36 @@ mod tests {
             std::os::unix::fs::symlink(d.join("app.tar.gz"), d.join("link")).unwrap();
             assert!(collect(&[p("link")]).unwrap_err().contains("symbolic link"));
         }
+    }
+
+    /// A FIFO is refused without a wait, and a file that is replaced after the hash has another identity, so the
+    /// upload does not send it.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_refused_and_a_replaced_file_is_seen() {
+        let d = TempDir::new("prego-build-swap");
+        let p = |n: &str| d.join(n).to_string_lossy().into_owned();
+        let made = std::process::Command::new("mkfifo")
+            .arg(p("pipe"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(collect(&[p("pipe")])
+            .unwrap_err()
+            .contains("not a regular file"));
+        std::fs::write(d.join("app.bin"), b"first").unwrap();
+        let files = collect(&[p("app.bin")]).unwrap();
+        let (_, same) = open_regular(&p("app.bin")).unwrap();
+        assert_eq!(file_id(&same), files[0].id);
+        std::fs::write(d.join("other.bin"), b"secret").unwrap();
+        std::fs::rename(d.join("other.bin"), d.join("app.bin")).unwrap();
+        let (_, now) = open_regular(&p("app.bin")).unwrap();
+        assert_ne!(file_id(&now), files[0].id);
+        std::fs::remove_file(d.join("app.bin")).unwrap();
+        std::os::unix::fs::symlink(d.join("pipe"), d.join("app.bin")).unwrap();
+        assert!(open_regular(&p("app.bin"))
+            .unwrap_err()
+            .contains("symbolic link"));
     }
 
     #[test]

@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-11-30
+## [1.5.0] - 2026-12-01
 
 Version 1.5.0 with `prego` 1.5.0: `prego build` push, get, list and promote for build artifacts (ADR-0066), and
 `prego verify` for builds.
@@ -28,6 +28,8 @@ Version 1.5.0 with `prego` 1.5.0: `prego build` push, get, list and promote for 
   frontline publish guide, with the SHA-256 sum of the 1.4.0 archive). The OpenTofu example and the frontline guide
   name only the Linux x86_64 release target.
 - README and site: the heading "Not in 1.0.0" is now "Not in the registry".
+- The build CI examples pin prego-clients 1.5.0 and the API spec CI examples pin 1.4.0. They check the SHA-256 sum
+  of the archive and no longer install from `releases/latest`.
 - Test vector READMEs, code comments and the `prego` changelog name "the registry tests", not internal team names.
 
 ## [1.4.0] - 2026-11-30

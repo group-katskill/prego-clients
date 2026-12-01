@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-11-30
+## [1.5.0] - 2026-12-01
 
 Version 1.5.0 (minor).
 
@@ -25,6 +25,12 @@ Version 1.5.0 (minor).
   - Checks before any request: file names (`[A-Za-z0-9._+-]`, 1 to 128, not starting with `.`, unique), regular
     files only, `--release-url` (`https://`, at most 2,048 characters, no user name), `--expires-in` (3 to 360),
     the label and the selectors.
+  - `push` opens each file once without following a symbolic link (`O_NOFOLLOW`) and checks the type on the open
+    file, so a link or a FIFO put in place during the run is not read. Before it sends a file, it checks that the
+    file is still the one it hashed (same device, inode and size).
+  - `get` never replaces a file, also one that appears during the download: the file is put in place with a hard
+    link (or a copy to a new file). It refuses a file list with the same name two times, and it does not delete or
+    use a temporary file `.<name>.prego-tmp` from an earlier run.
 - `prego verify build:<tenant>/<namespace>/<stream>@<build-id>` (api.md section 16.3): the content step downloads
   each file of the build (the storage link without the token, nothing written to disk) and compares its sha256 with
   the subject of that file. `--kind promote` checks the promote attestation: its `version` is the label, so prego

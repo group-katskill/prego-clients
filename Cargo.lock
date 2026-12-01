@@ -1323,6 +1323,7 @@ dependencies = [
  "crc32fast",
  "flate2",
  "icu_normalizer",
+ "libc",
  "prego-auth",
  "ring",
  "rusqlite",

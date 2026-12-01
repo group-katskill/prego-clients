@@ -6,12 +6,20 @@ test:
     PREGO_ID_TOKEN:
       aud: prego.k8skill.com
   variables:
+    PREGO_VERSION: "1.5.0"
+    PREGO_TARGET: x86_64-unknown-linux-musl
     PREGO_TENANT: acme
     PREGO_EDGE_CODE: k7mq
   script:
     - apt-get update -qq && apt-get install -y -qq curl ca-certificates make
     - make test || status=$?
-    - curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-    - sh install.sh && export PATH="$HOME/.local/bin:$PATH"
+    # Install prego from the release and check its SHA-256 sum.
+    - base="https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v${PREGO_VERSION}"
+    - file="prego-${PREGO_TARGET}.tar.gz"
+    - curl -fsSLO "${base}/${file}"
+    - curl -fsSLO "${base}/${file}.sha256"
+    - sha256sum -c "${file}.sha256"
+    - tar -xzf "${file}" prego
+    - install -m 0755 prego /usr/local/bin/
     - prego build push acme/ci/api-test-reports reports/junit.xml reports/coverage.xml --expires-in 7
     - exit "${status:-0}"
