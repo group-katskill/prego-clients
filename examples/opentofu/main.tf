@@ -47,7 +47,7 @@ variable "edge_code" {
 variable "provider_version" {
   description = "cargo-credential-prego release to install."
   type        = string
-  default     = "0.7.0"
+  default     = "1.4.0"
 }
 
 variable "target" {
@@ -55,10 +55,8 @@ variable "target" {
   type        = string
   default     = "x86_64-unknown-linux-musl"
   validation {
-    condition = contains([
-      "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "aarch64-apple-darwin",
-    ], var.target)
-    error_message = "Use one of the three release targets."
+    condition     = contains(["x86_64-unknown-linux-musl"], var.target)
+    error_message = "Releases are Linux x86_64 only for now (x86_64-unknown-linux-musl)."
   }
 }
 

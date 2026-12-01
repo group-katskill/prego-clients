@@ -596,9 +596,14 @@ prego build promote acme/ci/api-cli v1.4.0 --commit 9f2c1ab
 The [Build artifacts quickstart](artifact-types/build/quickstart.md) has the selectors, the expiry, CI jobs and the
 errors.
 
-## Not in 1.0.0
+## Admin MCP (coming)
 
-Prego registry 1.0.0 does not have these:
+Manage principals, grants, namespaces and trust configs from an agent. Planned for registry 1.34.0; the console and
+admin API until then.
+
+## Not in the registry
+
+The Prego registry does not have these:
 
 - Layers above 95 MiB with stock `docker push`, Podman or BuildKit. Use `prego oci push`.
 - Public or anonymous images. Every pull needs an identity.

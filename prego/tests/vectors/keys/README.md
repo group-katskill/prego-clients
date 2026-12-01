@@ -1,7 +1,7 @@
 # Keys and Certificates vectors (ADR-0061 sections 2.3 to 2.5 and 4a)
 
 Shared test data for the entry parsers, the private-material check and the version hash. Data only: the registry
-(Prego-registry, Prego-admin-mcp) and `prego keys` in prego-clients read the same `cases.json`. Copy the data, never
+tests and `prego keys` in prego-clients read the same `cases.json`. Copy the data, never
 code.
 
 **Test input only; not a key.** No case in this folder holds a usable private key. The private-material cases have the

@@ -1,7 +1,7 @@
 # A2A Agent Cards vectors (ADR-0062)
 
 Shared test data for the A2A 1.0 card check, the 0.3 detection, card and set signatures, the version hash and
-`prego a2a upgrade`. Data only: the registry (Prego-registry, Prego-admin-mcp) and `prego a2a` in prego-clients read
+`prego a2a upgrade`. Data only: the registry tests and `prego a2a` in prego-clients read
 the same files. Copy the data, never code.
 
 Test input only. There is no private key in this folder. The script makes the key pairs in memory and writes only the

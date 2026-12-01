@@ -163,7 +163,7 @@ Version 1.3.0 (minor).
   `GET <d>` first: when the latest snapshot has the same hash, nothing is sent and the exit code is 0 (also within
   the one-save-per-minute limit, which gave `429` and exit code 4 in the staging test); `--tag` then tags the
   latest snapshot. Tested against the shared vectors of
-  Prego-registry (`tests/vectors/sqlite/`: the hash rule, the frame, snapshot and file hashes, the header
+  the registry tests (`tests/vectors/sqlite/`: the hash rule, the frame, snapshot and file hashes, the header
   values, a restore of each accepted file, and no upload for the refused files).
 - SQLite 3.54.1 is compiled in, through `rusqlite` 0.41.1 with the `bundled` feature. The release binary is
   about 2.1 MiB larger.

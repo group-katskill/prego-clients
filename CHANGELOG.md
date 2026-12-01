@@ -18,11 +18,17 @@ Version 1.5.0 with `prego` 1.5.0: `prego build` push, get, list and promote for 
   release files promoted with the tag and a link to the forge release, and a GitLab job that pushes test reports
   that expire after 7 days. The type tables of the README, `artifact-types/README.md` and the site, and the site's
   Artifacts menu, list it. The README has a "Build artifacts" section.
+- README: "Admin MCP (coming)", a short note on the tenant admin MCP planned for registry 1.34.0.
 
 ### Fixed
 
 - Site, README and consumer quickstart: the install text names version 1.5.0, and the cosign example uses the tag
   `prego-clients-v1.5.0`. crates.io stays at 1.3.0 until the crates.io publish.
+- The CI and tool examples pin prego-clients 1.4.0 (GitHub Actions, GitLab, A2A, Ansible, OpenTofu and the
+  frontline publish guide, with the SHA-256 sum of the 1.4.0 archive). The OpenTofu example and the frontline guide
+  name only the Linux x86_64 release target.
+- README and site: the heading "Not in 1.0.0" is now "Not in the registry".
+- Test vector READMEs, code comments and the `prego` changelog name "the registry tests", not internal team names.
 
 ## [1.4.0] - 2026-11-30
 
