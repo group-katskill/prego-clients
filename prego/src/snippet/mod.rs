@@ -431,6 +431,7 @@ pub(crate) fn mismatch_exit(what: &str, local: &str, want: &str) -> ! {
 }
 
 /// The error text for a refused request. `404` means no snippet or no grant: the registry does not say which.
+/// A `403` with a message from the registry shows only that message; without one, prego adds a generic hint.
 pub(crate) fn api_error(res: &FullResponse, what: &str) -> String {
     let body: Value = serde_json::from_str(&res.body).unwrap_or(Value::Null);
     let err = &body["error"];
@@ -442,8 +443,8 @@ pub(crate) fn api_error(res: &FullResponse, what: &str) -> String {
     let mut msg = match res.status {
         404 => format!("prego: {what}: not found, or you have no grant for it"),
         401 => format!("prego: {what}: the registry refused the token (401). {message}"),
-        403 if code != "plan_limit" => format!(
-            "prego: {what}: 403 {code}: {message} (you can read it, but you have no publish grant, or the \
+        403 if code != "plan_limit" && message.is_empty() => format!(
+            "prego: {what}: 403 {code} (you can read it, but you have no publish grant, or the \
              plan does not allow it)"
         ),
         _ => format!("prego: {what}: {} {code}: {message}", res.status),
@@ -1004,10 +1005,20 @@ mod tests {
             "push",
         );
         assert!(t.ends_with("(current hash: sha256:aa)"));
-        assert!(api_error(
-            &res(403, r#"{"error":{"code":"forbidden","message":"m"}}"#),
-            "p"
-        )
-        .contains("no publish grant"));
+        assert_eq!(
+            api_error(
+                &res(
+                    403,
+                    r#"{"error":{"code":"forbidden","message":"uploads by API keys are off"}}"#
+                ),
+                "p"
+            ),
+            "prego: p: 403 forbidden: uploads by API keys are off"
+        );
+        assert!(
+            api_error(&res(403, r#"{"error":{"code":"forbidden"}}"#), "p").starts_with(
+                "prego: p: 403 forbidden (you can read it, but you have no publish grant"
+            )
+        );
     }
 }

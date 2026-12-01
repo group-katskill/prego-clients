@@ -403,8 +403,8 @@ fn api_error(res: &FullResponse, what: &str) -> String {
     let mut msg = match res.status {
         404 => format!("prego: {what}: not found, or you have no grant for it"),
         401 => format!("prego: {what}: the registry refused the token (401). {message}"),
-        403 if code != "plan_limit" => format!(
-            "prego: {what}: 403 {code}: {message} (you can read it, but you have no grant for this, or the \
+        403 if code != "plan_limit" && message.is_empty() => format!(
+            "prego: {what}: 403 {code} (you can read it, but you have no grant for this, or the \
              plan does not allow it)"
         ),
         _ => format!("prego: {what}: {} {code}: {message}", res.status),
