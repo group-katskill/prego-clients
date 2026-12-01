@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- A 403 with a message from the registry now shows only that message (for example "403 forbidden: uploads by API
+  keys are off"). Before, prego also added its generic hint ("you can read it, but you have no grant…"), which could
+  give the wrong cause. A 403 without a message keeps the generic hint. This applies to the commands that use the
+  registry JSON errors: `build`, `apispec`, `verify`, `keys`, `a2a`, `snippet`, `context` and `sqlite`.
+
 ## [1.5.0] - 2026-12-01
 
 Version 1.5.0 (minor).
