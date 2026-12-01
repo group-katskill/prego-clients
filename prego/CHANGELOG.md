@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `prego login --admin [--write]` (registry 1.36.0, tenant admin MCP 1.1.0, ADR-0064 section 4.2 P1): signs in to
+  an admin session for the tenant admin MCP. Read needs any role; `--write` needs the admin or owner role and a
+  passkey. The session is kept in secure storage next to the package session and never gives a registry token.
+- `prego mcp-header`: prints `{"Authorization":"Bearer <admin MCP session token>"}`, the JSON object that a Claude
+  Code `headersHelper` reads. The token (15 minutes) is kept and used again while it is fresh.
+- `prego logout --admin` ends the admin session. `prego status` shows the package session and the admin session.
+
+### Changed
+
+- `prego login` (also with `--admin`) shows the approval page with the code in it (`verification_uri_complete`) when
+  the STS gives one, so the person does not have to type the code. The code is still shown, to check on the page.
+
 ### Fixed
 
 - A 403 with a message from the registry now shows only that message (for example "403 forbidden: uploads by API

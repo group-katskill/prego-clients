@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Admin sessions (ADR-0064 section 4.2 P1, registry 1.36.0): `session::start_admin`, `wait_for_admin_approval`,
+  `admin_mcp_token` (a stored admin MCP session token while it is fresh, else a refresh with
+  `audience=prego-admin-mcp`, under the refresh lock), `admin_status`, `admin_logout` and `admin_session_key`.
+  The admin session has its own storage keys (`admin-session:` and `admin-token:`), next to the package session.
+  `has_session` counts only the package session, so an admin session never gives a registry token.
+  `SessionInfo.admin_access` is `read` or `write` for an admin session.
+
 ## [1.5.0] - 2026-12-01
 
 Version 1.5.0 with `prego` 1.5.0 (`prego build`).

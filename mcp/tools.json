@@ -1,7 +1,7 @@
 {
   "server": {
     "name": "prego-tenant-admin",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "protocol_versions": [
       "2025-11-25",
       "2025-06-18",
@@ -13,7 +13,7 @@
     {
       "name": "caller_get",
       "title": "Who am I",
-      "description": "Show the caller: the tenant, its plan, the principal, the admin scopes that are in effect, the admin namespace and the time the token expires. It never shows the token. Use it first to see what you can do.",
+      "description": "Show the caller: the tenant, its plan, the principal, the admin scopes that are in effect, the admin namespace and the time the token expires. For a person's session: the member, the role and the access (read or write). It never shows the token. Use it first to see what you can do.",
       "inputSchema": {
         "type": "object",
         "properties": {},

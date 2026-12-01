@@ -111,7 +111,8 @@ fn login_status_token_logout() {
     let r = run(&["login", "--publish", "--no-browser"], &vars);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(
-        r.stderr.contains("https://console.example.test/device"),
+        r.stderr
+            .contains("  https://console.example.test/device?code=WXYZ-2345\n"),
         "{}",
         r.stderr
     );
@@ -329,4 +330,94 @@ fn a_bad_namespace_stops_before_the_request() {
     assert_eq!(r.code, 1);
     assert!(r.stderr.contains("too many namespaces"), "{}", r.stderr);
     assert!(server.requests().is_empty());
+}
+
+/// Admin MCP session tokens (`aud = prego-admin-mcp`, `access` write or read, 900 s).
+const ADM_W: &str = "eyJhbGciOiJFUzI1NiJ9.eyJhdWQiOiJwcmVnby1hZG1pbi1tY3AiLCJhY2Nlc3MiOiJ3cml0ZSIsImlhdCI6MTAwMCwiZXhwIjoxOTAwfQ.c2ln";
+
+fn admin_answer(access: &str, refresh: &str) -> MockResponse {
+    MockResponse::json(
+        200,
+        &json!({
+            "access_token": access, "token_type": "Bearer", "expires_in": 900,
+            "refresh_token": refresh,
+            "session": {
+                "id": "dvs_02", "name": "prego-cli on laptop", "access": [],
+                "idle_expires_at": 4_102_444_800i64, "expires_at": 4_102_444_800i64
+            }
+        })
+        .to_string(),
+    )
+}
+
+#[test]
+fn admin_login_header_status_logout() {
+    let server = MockServer::start(vec![
+        start_answer(),
+        admin_answer(ADM_W, "rt-a1"),
+        MockResponse::json(200, "{}"),
+    ]);
+    let env = Env::new(&server, "admin");
+    let vars = env.vars();
+
+    let r = run(&["login", "--admin", "--write", "--no-browser"], &vars);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stderr.contains("WXYZ-2345"), "{}", r.stderr);
+    assert!(
+        r.stderr
+            .contains("Approve only if you ran prego login --admin --write yourself"),
+        "{}",
+        r.stderr
+    );
+    assert!(
+        r.stderr.contains("Admin session for tenant acme is ready."),
+        "{}",
+        r.stderr
+    );
+    assert!(r.stdout.is_empty());
+
+    let r = run(&["status"], &vars);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout.contains("admin write (tenant admin MCP)"),
+        "{}",
+        r.stdout
+    );
+    assert!(!r.stdout.contains("rt-a1") && !r.stdout.contains(ADM_W));
+
+    // The token from the login is still fresh: no request, and only the JSON object on stdout.
+    let r = run(&["mcp-header"], &vars);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert_eq!(
+        r.stdout,
+        format!(
+            "{}\n",
+            json!({ "Authorization": format!("Bearer {ADM_W}") })
+        )
+    );
+
+    // The registry tools never use the admin session.
+    let r = run(&["token"], &vars);
+    assert_ne!(r.code, 0);
+    assert!(!r.stdout.contains(ADM_W));
+
+    let r = run(&["logout", "--admin"], &vars);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stderr.contains("The admin session is ended"),
+        "{}",
+        r.stderr
+    );
+
+    let r = run(&["mcp-header"], &vars);
+    assert_eq!(r.code, 1);
+    assert!(r.stdout.is_empty());
+    assert!(r.stderr.contains("Run prego login --admin"), "{}", r.stderr);
+
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 3);
+    let start: serde_json::Value = serde_json::from_str(&reqs[0].body).unwrap();
+    assert_eq!(start["access"], json!([{ "admin": "write" }]));
+    assert_eq!(reqs[2].target, "/v1/sts/device/e/k7mq/revoke");
+    assert!(reqs[2].body.contains("rt-a1"), "{}", reqs[2].body);
 }
