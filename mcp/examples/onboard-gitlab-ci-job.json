@@ -1,0 +1,269 @@
+{
+  "description": "Onboard a GitLab CI job (skill onboard-gitlab-ci-job). Fake IDs. The last call shows a refusal: a machine can grant only what it holds (the message text is an example).",
+  "server": "prego-tenant-admin 1.0.0",
+  "calls": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "caller_get",
+          "arguments": {}
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "principal prn_01JQ0000000000000000000A01 in tenant acme (org); scopes: admin:read principals:write grants:write trust_configs:write"
+            }
+          ],
+          "structuredContent": {
+            "tenant": "acme",
+            "tenant_id": "ten_01JQ0000000000000000000T01",
+            "plan": "org",
+            "caller": {
+              "kind": "principal",
+              "principal_id": "prn_01JQ0000000000000000000A01"
+            },
+            "scopes": [
+              "admin:read",
+              "principals:write",
+              "grants:write",
+              "trust_configs:write"
+            ],
+            "admin_namespace_id": "ns_01JQ0000000000000000000N01",
+            "token_expires_at": "2026-12-01T10:15:00Z"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "trust_configs_list",
+          "arguments": {}
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "0 trust configs"
+            }
+          ],
+          "structuredContent": {
+            "items": []
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "trust_config_create",
+          "arguments": {
+            "kind": "oidc",
+            "name": "gitlab",
+            "issuer": "https://gitlab.com",
+            "jwks_url": "https://gitlab.com/oauth/discovery/keys"
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "trust config gitlab created"
+            }
+          ],
+          "structuredContent": {
+            "id": "tc_01JQ0000000000000000000C01",
+            "tenant_id": "ten_01JQ0000000000000000000T01",
+            "kind": "oidc",
+            "name": "gitlab",
+            "spiffe_trust_domain": null,
+            "issuer": "https://gitlab.com",
+            "jwks_url": "https://gitlab.com/oauth/discovery/keys",
+            "jwks_inline": null,
+            "allowed_algs": null,
+            "audience": null,
+            "required_claims": null,
+            "created_at": "2026-12-01T10:00:00Z"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "principal_create",
+          "arguments": {
+            "kind": "oidc",
+            "name": "web-ci",
+            "trust_config_id": "tc_01JQ0000000000000000000C01",
+            "claims_match": {
+              "project_path": "acme/web",
+              "ref_protected": "true"
+            }
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "principal web-ci created"
+            }
+          ],
+          "structuredContent": {
+            "id": "prn_01JQ0000000000000000000P01",
+            "tenant_id": "ten_01JQ0000000000000000000T01",
+            "kind": "oidc",
+            "name": "web-ci",
+            "trust_config_id": "tc_01JQ0000000000000000000C01",
+            "spiffe_id": null,
+            "match_type": null,
+            "claims_match": {
+              "project_path": "acme/web",
+              "ref_protected": "true"
+            },
+            "api_key_hint": null,
+            "expires_at": null,
+            "not_before": null,
+            "disabled": false,
+            "admin_scopes": null,
+            "admin_namespace": null,
+            "admin_namespace_id": null,
+            "created_by": "prn_01JQ0000000000000000000A01",
+            "created_at": "2026-12-01T10:00:00Z",
+            "last_used_at": null
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "grant_create",
+          "arguments": {
+            "namespace": "default",
+            "package_glob": "web-*",
+            "ecosystem": "cargo",
+            "actions": [
+              "publish"
+            ],
+            "grantee": {
+              "principal_id": "prn_01JQ0000000000000000000P01"
+            }
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "grant grt_01JQ0000000000000000000G01 created"
+            }
+          ],
+          "structuredContent": {
+            "id": "grt_01JQ0000000000000000000G01",
+            "tenant_id": "ten_01JQ0000000000000000000T01",
+            "namespace": "default",
+            "package_glob": "web-*",
+            "actions": [
+              "publish"
+            ],
+            "ecosystem": "cargo",
+            "grantee": {
+              "principal_id": "prn_01JQ0000000000000000000P01"
+            },
+            "expires_at": null,
+            "token_ttl_minutes": 15,
+            "effective_token_ttl_minutes": 15,
+            "ineffective_actions": [],
+            "broad": false,
+            "allow_netrc_api_key": false,
+            "created_by": null,
+            "created_by_principal": "prn_01JQ0000000000000000000A01",
+            "created_at": "2026-12-01T10:00:00Z"
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "grant_create",
+          "arguments": {
+            "namespace": "default",
+            "package_glob": "web-*",
+            "ecosystem": "cargo",
+            "actions": [
+              "yank"
+            ],
+            "grantee": {
+              "principal_id": "prn_01JQ0000000000000000000P01"
+            }
+          }
+        }
+      },
+      "result": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "grant_ceiling: the caller holds no grant that covers yank on cargo web-* in default"
+            }
+          ],
+          "structuredContent": {
+            "error": {
+              "code": "grant_ceiling",
+              "message": "the caller holds no grant that covers yank on cargo web-* in default",
+              "request_id": "9f1c2d3e-0000-4000-8000-000000000006"
+            }
+          },
+          "isError": true
+        }
+      }
+    }
+  ]
+}
