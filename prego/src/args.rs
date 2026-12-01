@@ -98,8 +98,17 @@ pub enum Command {
         /// `--namespace <ns>`, zero or more. None: namespace `default`.
         namespaces: Vec<String>,
     },
-    /// `prego logout`.
-    Logout,
+    /// `prego login --admin [--write]`: an admin session for the tenant admin MCP.
+    LoginAdmin {
+        write: bool,
+        no_browser: bool,
+    },
+    /// `prego logout [--admin]`.
+    Logout {
+        admin: bool,
+    },
+    /// `prego mcp-header`: the header of the tenant admin MCP, for the Claude Code `headersHelper`.
+    McpHeader,
     /// `prego status`.
     Status,
     /// `prego env ...`.
@@ -188,7 +197,8 @@ const WITH_VALUE: [&str; 56] = [
     "--kind",
 ];
 /// Options without a value.
-const FLAGS: [&str; 21] = [
+const FLAGS: [&str; 22] = [
+    "--admin",
     "--write",
     "--print",
     "--dry-run",
@@ -297,6 +307,13 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
     }
 
     let command = match words.as_slice() {
+        ["login"] if flag("--admin") => {
+            allow(&[], &["--admin", "--write", "--no-browser"])?;
+            Command::LoginAdmin {
+                write: flag("--write"),
+                no_browser: flag("--no-browser"),
+            }
+        }
         ["login"] => {
             allow(&["--namespace"], &["--publish", "--no-browser"])?;
             Command::Login {
@@ -306,8 +323,14 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
             }
         }
         ["logout"] => {
+            allow(&[], &["--admin"])?;
+            Command::Logout {
+                admin: flag("--admin"),
+            }
+        }
+        ["mcp-header"] => {
             allow(&[], &[])?;
-            Command::Logout
+            Command::McpHeader
         }
         ["status"] => {
             allow(&[], &[])?;
@@ -1538,6 +1561,30 @@ mod tests {
             }
         );
         assert!(p(&["login", "--registry", "x"]).is_err());
+        assert_eq!(
+            login(&["login", "--admin", "--write"]),
+            Command::LoginAdmin {
+                write: true,
+                no_browser: false,
+            }
+        );
+        assert_eq!(
+            login(&["login", "--admin"]),
+            Command::LoginAdmin {
+                write: false,
+                no_browser: false,
+            }
+        );
+        // Admin access is alone in a request: no package options with --admin, and --write needs --admin.
+        assert!(p(&["login", "--admin", "--publish"]).is_err());
+        assert!(p(&["login", "--admin", "--namespace", "rel"]).is_err());
+        assert!(p(&["login", "--write"]).is_err());
+        assert_eq!(
+            login(&["logout", "--admin"]),
+            Command::Logout { admin: true }
+        );
+        assert_eq!(login(&["mcp-header"]), Command::McpHeader);
+        assert!(p(&["mcp-header", "--write"]).is_err());
     }
 
     #[test]

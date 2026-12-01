@@ -45,8 +45,17 @@ Commands:
                                   --publish asks for read and publish. --namespace asks for that namespace
                                   (default: default); give it up to 10 times. The tools use it when no
                                   workload identity and no PREGO_API_KEY is set. Not for CI
-  logout                          end the login session and delete it from this computer
-  status                          show the login session: tenant, access, end time (never a token)
+  login --admin [--write] [--no-browser]
+                                  log in to an admin session for the tenant admin MCP (registry 1.36.0).
+                                  Read access needs any role; --write needs the admin or owner role and a
+                                  passkey. It is kept next to the package session, gives only admin MCP
+                                  tokens (15 min), ends after 24 h not used or 7 days, and the tools never
+                                  use it. At most 3 admin sessions per member
+  logout [--admin]                end the login session (with --admin: the admin session) and delete it
+                                  from this computer
+  status                          show the login sessions: tenant, access, end time (never a token)
+  mcp-header                      print the Authorization header of the tenant admin MCP as a JSON object,
+                                  for the headersHelper of Claude Code. Needs prego login --admin
   token [--scope <scope>]... [--resource <url>]
                                   print a registry token on stdout. Its lifetime comes from the grants (15 min
                                   by default). With --resource (a registry base URL, for example
@@ -417,7 +426,11 @@ fn main() {
                     no_browser,
                     namespaces,
                 } => login::login(&globals, publish, no_browser, &namespaces, &env),
-                Command::Logout => login::logout(&globals, &env),
+                Command::LoginAdmin { write, no_browser } => {
+                    login::login_admin(&globals, write, no_browser, &env)
+                }
+                Command::Logout { admin } => login::logout(&globals, admin, &env),
+                Command::McpHeader => login::mcp_header(&globals, &env),
                 Command::Status => login::status(&globals, &env),
                 Command::Token { scopes, resource } => {
                     token::token(&globals, &scopes, resource.as_deref(), &env)

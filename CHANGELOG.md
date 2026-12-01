@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `mcp/`: tenant admin MCP 1.1.0 (registry 1.36.0). The README tells people how to connect with
+  `prego login --admin` and `prego mcp-header` (with a Claude Code `headersHelper`) and gives the session rules.
+  `tools.json` is the 1.1.0 file of the registry (`caller_get` shows a person's member, role and access). The README
+  "Admin MCP" section and the command list name the new commands.
 - `mcp/`: the tenant admin MCP 1.0.0 (registry 1.34.0, ADR-0064 phase 1a). The README (endpoint, the admin token
   from the STS, the rules), `tools.json` (28 tools, the same file as the registry makes), two agent skills
   (`onboard-gitlab-ci-job`, `grant-read-on-namespace`) and their example calls with fake IDs. The README section

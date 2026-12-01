@@ -7,6 +7,10 @@
 //!
 //! Clients use the session only when no workload identity and no `PREGO_API_KEY` is set
 //! ([`crate::SourceKind::Device`]).
+//!
+//! `prego login --admin` makes an **admin session** (ADR-0064 section 4.2 P1, `tokens.md` 6c and 6e). It is kept
+//! under its own keys, next to the package session, and it gives only admin MCP session tokens
+//! (`aud = prego-admin-mcp`, 15 minutes), never a registry token. The registry tools never use it.
 
 pub mod store;
 
@@ -64,6 +68,17 @@ pub const REFRESH_GRANT_TYPE: &str = "refresh_token";
 pub const SESSION_ENDED: &str = "the login session ended; run prego login again";
 /// The most registry tokens kept with a session (one per registry base URL).
 const MAX_CACHED_TOKENS: usize = 4;
+/// The audience of an admin MCP session token (`tokens.md` 6e).
+pub const ADMIN_MCP_AUDIENCE: &str = "prego-admin-mcp";
+/// The text when the STS ends an admin session.
+pub const ADMIN_SESSION_ENDED: &str = "the admin session ended; run prego login --admin again";
+
+/// The kind of a stored session: package access (`prego login`) or admin access (`prego login --admin`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Package,
+    Admin,
+}
 
 /// One access item of a device request or a session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +169,19 @@ pub struct SessionInfo {
     pub idle_expires_at: i64,
     /// Unix time when the session ends in any case.
     pub expires_at: i64,
+    /// `read` or `write` for an admin session (`prego login --admin`), else `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin_access: Option<String>,
+}
+
+/// The result of an approved login: the new session, and a warning when an older session of the same kind on this
+/// computer could not be ended at the STS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Approved {
+    /// The new session.
+    pub info: SessionInfo,
+    /// Set when the older session was replaced here but the STS did not confirm that it ended.
+    pub warning: Option<String>,
 }
 
 /// The answer to `start`.
@@ -213,6 +241,8 @@ struct SessionAnswer {
     name: Option<String>,
     #[serde(default)]
     access: Option<Vec<Access>>,
+    #[serde(default)]
+    admin_access: Option<String>,
     idle_expires_at: i64,
     expires_at: i64,
 }
@@ -232,16 +262,33 @@ fn failure(res: &Response) -> (Option<String>, Option<String>) {
 
 /// The key of a session in the store: tenant and STS.
 pub fn session_key(config: &Config) -> String {
+    key_of(config, Kind::Package)
+}
+
+/// The key of the admin session in the store: tenant and STS.
+pub fn admin_session_key(config: &Config) -> String {
+    key_of(config, Kind::Admin)
+}
+
+fn key_of(config: &Config, kind: Kind) -> String {
+    let prefix = match kind {
+        Kind::Package => "session",
+        Kind::Admin => "admin-session",
+    };
     format!(
-        "session:{}@{}",
+        "{prefix}:{}@{}",
         config.tenant,
         crate::config::store_url(&config.sts_url)
     )
 }
 
-fn token_key(config: &Config, resource: Option<&str>) -> String {
+fn token_key(config: &Config, kind: Kind, resource: Option<&str>) -> String {
+    let prefix = match kind {
+        Kind::Package => "token",
+        Kind::Admin => "admin-token",
+    };
     format!(
-        "token:{}@{}#{:016x}",
+        "{prefix}:{}@{}#{:016x}",
         config.tenant,
         crate::config::store_url(&config.sts_url),
         store::fnv1a(resource.unwrap_or(""))
@@ -273,9 +320,40 @@ pub fn start(
     access: &[Access],
     sleep: &dyn Fn(Duration),
 ) -> Result<DeviceCode, Error> {
+    start_body(
+        http,
+        config,
+        &json!({ "client": client, "access": access }),
+        sleep,
+    )
+}
+
+/// Starts a device request for an admin session: `read`, or `write` with `write` true. The admin item is alone
+/// in the request (`tokens.md` 6c).
+pub fn start_admin(
+    http: &Http,
+    config: &Config,
+    client: &str,
+    write: bool,
+    sleep: &dyn Fn(Duration),
+) -> Result<DeviceCode, Error> {
+    let access = if write { "write" } else { "read" };
+    start_body(
+        http,
+        config,
+        &json!({ "client": client, "access": [{ "admin": access }] }),
+        sleep,
+    )
+}
+
+fn start_body(
+    http: &Http,
+    config: &Config,
+    body: &serde_json::Value,
+    sleep: &dyn Fn(Duration),
+) -> Result<DeviceCode, Error> {
     let url = device_url(config, "start")?;
-    let body = json!({ "client": client, "access": access });
-    let res = send_rate_limited(|| http.post_json(&url, &body), sleep)?;
+    let res = send_rate_limited(|| http.post_json(&url, body), sleep)?;
     if res.status == 200 {
         return serde_json::from_str(&res.body)
             .map_err(|_| Error::BadResponse("the device start answer is not valid".into()));
@@ -317,16 +395,45 @@ pub fn wait_for_approval(
     code: &DeviceCode,
     now: &dyn Fn() -> i64,
     sleep: &dyn Fn(Duration),
-) -> Result<SessionInfo, Error> {
+) -> Result<Approved, Error> {
+    wait(http, config, store, code, Kind::Package, now, sleep)
+}
+
+/// Like [`wait_for_approval`], for a request of [`start_admin`]. The admin session and its first admin MCP
+/// session token are stored under the admin keys.
+pub fn wait_for_admin_approval(
+    http: &Http,
+    config: &Config,
+    store: &dyn SessionStore,
+    code: &DeviceCode,
+    now: &dyn Fn() -> i64,
+    sleep: &dyn Fn(Duration),
+) -> Result<Approved, Error> {
+    wait(http, config, store, code, Kind::Admin, now, sleep)
+}
+
+fn wait(
+    http: &Http,
+    config: &Config,
+    store: &dyn SessionStore,
+    code: &DeviceCode,
+    kind: Kind,
+    now: &dyn Fn() -> i64,
+    sleep: &dyn Fn(Duration),
+) -> Result<Approved, Error> {
+    let again = match kind {
+        Kind::Package => "prego login",
+        Kind::Admin => "prego login --admin",
+    };
     let url = device_url(config, "token")?;
     let deadline = now() + code.expires_in.max(1);
     let mut interval = code.interval.max(1);
     loop {
         sleep(Duration::from_secs(interval));
         if now() > deadline {
-            return Err(Error::Login(
-                "the login request expired before it was approved. Run prego login again".into(),
-            ));
+            return Err(Error::Login(format!(
+                "the login request expired before it was approved. Run {again} again"
+            )));
         }
         let fields = [
             ("grant_type", DEVICE_GRANT_TYPE),
@@ -335,17 +442,35 @@ pub fn wait_for_approval(
         let sent_at = now();
         let res = send_rate_limited(|| http.post_form(&url, &fields), sleep)?;
         if res.status == 200 {
-            let (info, _) = save_answer(config, store, &res, None, sent_at, None)?;
-            return Ok(info);
+            // An older session of the same kind on this computer: the new one is stored first, then the old
+            // one is ended at the STS (best effort) and its cached tokens are deleted. Else it stays live on the
+            // server and counts against the session caps.
+            let old = load_record(config, store, kind).ok().flatten();
+            let (info, _) = save_answer(config, store, kind, &res, None, sent_at, None)?;
+            let warning = old.and_then(|old| {
+                let kept = token_key(config, kind, None);
+                for k in old.token_keys.iter().filter(|k| **k != kept) {
+                    let _ = store.delete(k);
+                }
+                revoke(http, config, &old.refresh_token, sleep)
+                    .err()
+                    .map(|e| {
+                        format!(
+                            "the older session {} was replaced on this computer, but Prego did not confirm that \
+                             it ended ({e}). Revoke it in the console: Settings, Your sessions",
+                            old.session.id
+                        )
+                    })
+            });
+            return Ok(Approved { info, warning });
         }
         match failure(&res).0.as_deref() {
             Some("authorization_pending") => {}
             Some("slow_down") => interval += 5,
             Some("expired_token") => {
-                return Err(Error::Login(
-                    "the login request expired before it was approved. Run prego login again"
-                        .into(),
-                ))
+                return Err(Error::Login(format!(
+                    "the login request expired before it was approved. Run {again} again"
+                )))
             }
             Some("access_denied") => {
                 return Err(Error::Login(
@@ -362,6 +487,7 @@ pub fn wait_for_approval(
 fn save_answer(
     config: &Config,
     store: &dyn SessionStore,
+    kind: Kind,
     res: &Response,
     resource: Option<&str>,
     sent_at: i64,
@@ -382,9 +508,26 @@ fn save_answer(
         .ok_or_else(|| Error::BadResponse("no access_token".into()))?;
     let lifetime = sts::lifetime(answer.expires_in, &token)
         .ok_or_else(|| Error::BadResponse("no expires_in".into()))?;
-    let (old_name, old_access, mut token_keys) = match old {
-        Some(r) => (r.session.name, r.session.access, r.token_keys),
-        None => (None, Vec::new(), Vec::new()),
+    let (old_name, old_access, old_admin, mut token_keys) = match old {
+        Some(r) => (
+            r.session.name,
+            r.session.access,
+            r.session.admin_access,
+            r.token_keys,
+        ),
+        None => (None, Vec::new(), None, Vec::new()),
+    };
+    // The access of an admin session: the session answer, else the `access` claim of the admin MCP session
+    // token (read without a signature check, for display only), else the stored value.
+    let admin_access = match kind {
+        Kind::Package => None,
+        Kind::Admin => s
+            .admin_access
+            .or_else(|| {
+                crate::jwt::unverified_claims(&token)
+                    .and_then(|c| c.get("access")?.as_str().map(str::to_string))
+            })
+            .or(old_admin),
     };
     let info = SessionInfo {
         id: s.id,
@@ -392,8 +535,9 @@ fn save_answer(
         access: s.access.unwrap_or(old_access),
         idle_expires_at: s.idle_expires_at,
         expires_at: s.expires_at,
+        admin_access,
     };
-    let key = token_key(config, resource);
+    let key = token_key(config, kind, resource);
     if !token_keys.contains(&key) {
         token_keys.push(key.clone());
     }
@@ -409,7 +553,7 @@ fn save_answer(
     };
     let text = serde_json::to_string(&record).map_err(|e| Error::Storage(e.to_string()))?;
     store
-        .save(&session_key(config), &text)
+        .save(&key_of(config, kind), &text)
         .map_err(|e| Error::Storage(format!("cannot store the login session: {e}")))?;
 
     let t = RegistryToken::new(Secret::new(token), sent_at, lifetime);
@@ -425,31 +569,50 @@ fn save_answer(
     Ok((info, t))
 }
 
-fn load_record(config: &Config, store: &dyn SessionStore) -> Result<Option<Record>, Error> {
+fn load_record(
+    config: &Config,
+    store: &dyn SessionStore,
+    kind: Kind,
+) -> Result<Option<Record>, Error> {
     let Some(text) = store
-        .load(&session_key(config))
+        .load(&key_of(config, kind))
         .map_err(|e| Error::Storage(format!("cannot read the login session: {e}")))?
     else {
         return Ok(None);
     };
     serde_json::from_str(&text).map(Some).map_err(|_| {
-        Error::Storage("the stored login session is not valid. Run prego login again".into())
+        Error::Storage(match kind {
+            Kind::Package => "the stored login session is not valid. Run prego login again".into(),
+            Kind::Admin => {
+                "the stored admin session is not valid. Run prego login --admin again".into()
+            }
+        })
     })
 }
 
 /// The stored session of `config`, if there is one.
 pub fn status(config: &Config, store: &dyn SessionStore) -> Result<Option<SessionInfo>, Error> {
-    Ok(load_record(config, store)?.map(|r| r.session))
+    Ok(load_record(config, store, Kind::Package)?.map(|r| r.session))
 }
 
-/// True if a session is stored for `config`.
+/// The stored admin session of `config`, if there is one.
+pub fn admin_status(
+    config: &Config,
+    store: &dyn SessionStore,
+) -> Result<Option<SessionInfo>, Error> {
+    Ok(load_record(config, store, Kind::Admin)?.map(|r| r.session))
+}
+
+/// True if a session is stored for `config`. Only the package session counts: an admin session never gives
+/// a registry token.
 pub fn has_session(config: &Config, store: &dyn SessionStore) -> Result<bool, Error> {
-    Ok(load_record(config, store)?.is_some())
+    Ok(load_record(config, store, Kind::Package)?.is_some())
 }
 
 fn delete_all(
     config: &Config,
     store: &dyn SessionStore,
+    kind: Kind,
     record: Option<&Record>,
 ) -> Result<(), String> {
     if let Some(r) = record {
@@ -457,7 +620,7 @@ fn delete_all(
             store.delete(k)?;
         }
     }
-    store.delete(&session_key(config))
+    store.delete(&key_of(config, kind))
 }
 
 /// Returns a registry token from the session: a stored one that is still fresh, or a new one from a
@@ -499,9 +662,9 @@ fn registry_token_inner(
 ) -> Result<RegistryToken, Error> {
     let store = device.store.as_ref();
     let _lock = store::refresh_lock(device.lock_dir.as_deref(), &session_key(config));
-    let record = load_record(config, store)?.ok_or_else(not_logged_in)?;
+    let record = load_record(config, store, Kind::Package)?.ok_or_else(not_logged_in)?;
 
-    let key = token_key(config, resource);
+    let key = token_key(config, Kind::Package, resource);
     if let Ok(Some(text)) = store.load(&key) {
         if let Ok(t) = serde_json::from_str::<TokenRecord>(&text) {
             let t = RegistryToken {
@@ -536,18 +699,93 @@ fn registry_token_inner(
         res = send_rate_limited(|| http.post_form(&url, &fields), sleep)?;
     }
     if res.status == 200 {
-        return save_answer(config, store, &res, resource, sent_at, Some(record)).map(|(_, t)| t);
+        return save_answer(
+            config,
+            store,
+            Kind::Package,
+            &res,
+            resource,
+            sent_at,
+            Some(record),
+        )
+        .map(|(_, t)| t);
     }
     let (code, description) = failure(&res);
     // Only a 400 ends the session. A 401 invalid_grant is the ended trial of the tenant: the session stays,
     // and the person sees the text of the STS.
     if res.status == 400 && code.as_deref() == Some("invalid_grant") {
-        let _ = delete_all(config, store, Some(&record));
+        let _ = delete_all(config, store, Kind::Package, Some(&record));
         return Err(Error::SessionEnded(
             description.unwrap_or_else(|| SESSION_ENDED.to_string()),
         ));
     }
     Err(sts_error(&res, &config.tenant))
+}
+
+/// Returns an admin MCP session token (`aud = prego-admin-mcp`, `tokens.md` 6e) from the admin session: a
+/// stored one that is still fresh, or a new one from a refresh with `audience=prego-admin-mcp`. A refresh runs
+/// under an exclusive lock, and the new refresh token is stored before the token is returned.
+pub fn admin_mcp_token(
+    http: &Http,
+    config: &Config,
+    device: &DeviceHandle,
+    now: &dyn Fn() -> i64,
+    sleep: &dyn Fn(Duration),
+) -> Result<RegistryToken, Error> {
+    let store = device.store.as_ref();
+    let _lock = store::refresh_lock(device.lock_dir.as_deref(), &admin_session_key(config));
+    let record = load_record(config, store, Kind::Admin)?.ok_or_else(not_logged_in_admin)?;
+
+    let key = token_key(config, Kind::Admin, None);
+    if let Ok(Some(text)) = store.load(&key) {
+        if let Ok(t) = serde_json::from_str::<TokenRecord>(&text) {
+            let t = RegistryToken {
+                token: Secret::new(t.token),
+                expires_at: t.expires_at,
+                lifetime: t.lifetime,
+            };
+            if t.is_fresh(now()) {
+                return Ok(t);
+            }
+        }
+    }
+
+    let url = config.token_url()?;
+    let fields = [
+        ("grant_type", REFRESH_GRANT_TYPE),
+        ("refresh_token", record.refresh_token.as_str()),
+        ("audience", ADMIN_MCP_AUDIENCE),
+    ];
+    let sent_at = now();
+    let res = send_rate_limited(|| http.post_form(&url, &fields), sleep)?;
+    if res.status == 200 {
+        return save_answer(
+            config,
+            store,
+            Kind::Admin,
+            &res,
+            None,
+            sent_at,
+            Some(record),
+        )
+        .map(|(_, t)| t);
+    }
+    let (code, description) = failure(&res);
+    // As for a package session: only a 400 invalid_grant ends the session.
+    if res.status == 400 && code.as_deref() == Some("invalid_grant") {
+        let _ = delete_all(config, store, Kind::Admin, Some(&record));
+        let text = match description {
+            Some(d) if !d.contains("run prego login again") => d,
+            _ => ADMIN_SESSION_ENDED.to_string(),
+        };
+        return Err(Error::SessionEnded(text));
+    }
+    Err(sts_error(&res, &config.tenant))
+}
+
+/// The error when no admin session is stored.
+pub fn not_logged_in_admin() -> Error {
+    Error::Login("you have no admin session. Run prego login --admin".into())
 }
 
 /// The error when no session is stored.
@@ -574,19 +812,48 @@ pub fn logout(
     store: &dyn SessionStore,
     sleep: &dyn Fn(Duration),
 ) -> Result<Logout, Error> {
-    let Some(record) = load_record(config, store)? else {
+    logout_kind(http, config, store, Kind::Package, sleep)
+}
+
+/// Like [`logout`], for the admin session.
+pub fn admin_logout(
+    http: &Http,
+    config: &Config,
+    store: &dyn SessionStore,
+    sleep: &dyn Fn(Duration),
+) -> Result<Logout, Error> {
+    logout_kind(http, config, store, Kind::Admin, sleep)
+}
+
+/// Ends the session of `refresh_token` at the STS (`/revoke`, RFC 7009 shape).
+fn revoke(
+    http: &Http,
+    config: &Config,
+    refresh_token: &str,
+    sleep: &dyn Fn(Duration),
+) -> Result<(), Error> {
+    let url = device_url(config, "revoke")?;
+    let fields = [("refresh_token", refresh_token)];
+    let res = sts::send_with_retry(|| http.post_form(&url, &fields), sleep)?;
+    if res.status == 200 {
+        Ok(())
+    } else {
+        Err(sts_error(&res, &config.tenant))
+    }
+}
+
+fn logout_kind(
+    http: &Http,
+    config: &Config,
+    store: &dyn SessionStore,
+    kind: Kind,
+    sleep: &dyn Fn(Duration),
+) -> Result<Logout, Error> {
+    let Some(record) = load_record(config, store, kind)? else {
         return Ok(Logout::NoSession);
     };
-    let remote = device_url(config, "revoke").and_then(|url| {
-        let fields = [("refresh_token", record.refresh_token.as_str())];
-        let res = sts::send_with_retry(|| http.post_form(&url, &fields), sleep)?;
-        if res.status == 200 {
-            Ok(())
-        } else {
-            Err(sts_error(&res, &config.tenant))
-        }
-    });
-    delete_all(config, store, Some(&record))
+    let remote = revoke(http, config, &record.refresh_token, sleep);
+    delete_all(config, store, kind, Some(&record))
         .map_err(|e| Error::Storage(format!("cannot delete the login session: {e}")))?;
     Ok(match remote {
         Ok(()) => Logout::Revoked,

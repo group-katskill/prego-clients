@@ -600,7 +600,9 @@ errors.
 
 From registry 1.34.0. The tenant admin MCP lets an agent, a CI job or a script manage a tenant: namespaces, trust
 configs, principals, grants, audit and usage. The endpoint is `https://api.prego.k8skill.com/v1/admin/mcp`; it takes a
-machine admin token from the STS (audience `prego-admin`).
+machine admin token from the STS (audience `prego-admin`). From registry 1.36.0 (MCP 1.1.0) people use it too:
+`prego login --admin [--write]` makes an admin session, and `prego mcp-header` gives the MCP header to Claude Code (a
+`headersHelper`) or another MCP client.
 
 [`mcp/`](mcp/) has the connect steps and the rules, the tool catalog (`tools.json`, 28 tools), agent skills and
 example calls.
@@ -624,6 +626,9 @@ The Prego registry does not have these:
 prego login [--publish] [--namespace <ns>]...  # log in on a laptop with your console account (0.7.0)
 prego status                     # the login session: tenant, access, end time (0.7.0)
 prego logout                     # end the session and delete it from this computer (0.7.0)
+prego login --admin [--write]    # an admin session for the tenant admin MCP (1.6.0, registry 1.36.0)
+prego mcp-header                 # the admin MCP header as JSON, for a Claude Code headersHelper (1.6.0)
+prego logout --admin             # end the admin session (1.6.0)
 prego whoami                     # tenant, identity source, principal, token lifetime, registry URLs (no token)
 prego token                      # a registry token on stdout (15 minutes by default)
 prego setup cargo                # the .cargo/config.toml snippet

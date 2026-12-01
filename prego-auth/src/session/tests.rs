@@ -109,7 +109,9 @@ fn login_sends_the_wire_shapes_and_stores_the_session() {
         v.push(d.as_secs());
         slept.set(v);
     };
-    let info = wait_for_approval(&http(), &cfg, &store, &code, &|| 1_000_000, &sleep).unwrap();
+    let info = wait_for_approval(&http(), &cfg, &store, &code, &|| 1_000_000, &sleep)
+        .unwrap()
+        .info;
     assert_eq!(info.id, "dvs_1");
     assert_eq!(info.name.as_deref(), Some("prego-cli on laptop"));
     // slow_down adds 5 s to the interval.
@@ -428,7 +430,11 @@ fn a_session_keeps_its_key_on_either_control_host_name() {
         session_key(&sts),
         "session:acme@https://sts.prego.k8skill.com/v1/sts/token"
     );
-    assert_eq!(token_key(&api, Some("r")), token_key(&sts, Some("r")));
+    assert_eq!(
+        token_key(&api, Kind::Package, Some("r")),
+        token_key(&sts, Kind::Package, Some("r"))
+    );
+    assert_eq!(admin_session_key(&api), admin_session_key(&sts));
     let other = with("https://sts.example.test/v1/sts/token");
     assert_ne!(session_key(&other), session_key(&sts));
     // Requests still go to the configured name.
@@ -491,4 +497,206 @@ fn request_for_checks_the_slug_and_the_count() {
     eleven.push("ns10x".into());
     let e = Access::request_for(false, &eleven).unwrap_err();
     assert!(e.contains("too many namespaces: 11"), "{e}");
+}
+
+fn admin_answer(access: &str, refresh: &str) -> MockResponse {
+    MockResponse::json(
+        200,
+        &format!(
+            r#"{{"access_token":"{access}","token_type":"Bearer","expires_in":900,"refresh_token":"{refresh}","session":{{"id":"dvs_9","name":"prego-cli on laptop","access":[],"idle_expires_at":1086400,"expires_at":1604800}}}}"#
+        ),
+    )
+}
+
+/// An admin MCP session token with `access = read` (claims read without a signature check).
+const ADMIN_READ: &str = "eyJhbGciOiJFUzI1NiJ9.eyJhdWQiOiJwcmVnby1hZG1pbi1tY3AiLCJhY2Nlc3MiOiJyZWFkIiwiaWF0IjoxMDAwLCJleHAiOjE5MDB9.c2ln";
+
+#[test]
+fn an_admin_session_is_kept_apart_and_refreshes_with_the_admin_audience() {
+    let server = MockServer::start(vec![
+        start_answer(),
+        admin_answer(ADMIN_READ, "rt-a1"),
+        admin_answer("adm-2", "rt-a2"),
+        MockResponse::json(
+            400,
+            r#"{"error":"invalid_grant","error_description":"the login session ended; run prego login again"}"#,
+        ),
+    ]);
+    let store = Arc::new(MemStore::default());
+    let cfg = config(&server);
+    let code = start_admin(&http(), &cfg, "prego-cli/test", true, &no_sleep).unwrap();
+    let info = wait_for_admin_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap()
+    .info;
+    // The approval narrowed write to read: the token claim tells.
+    assert_eq!(info.admin_access.as_deref(), Some("read"));
+    assert!(info.access.is_empty());
+
+    // Stored under the admin keys only: no package session, so the registry tools do not use it.
+    assert!(store.load(&admin_session_key(&cfg)).unwrap().is_some());
+    assert!(!has_session(&cfg, store.as_ref()).unwrap());
+    assert!(status(&cfg, store.as_ref()).unwrap().is_none());
+    assert_eq!(
+        admin_status(&cfg, store.as_ref())
+            .unwrap()
+            .unwrap()
+            .admin_access
+            .as_deref(),
+        Some("read")
+    );
+
+    let (device, _lock) = handle(&store);
+    // Fresh: no request.
+    let t = admin_mcp_token(&http(), &cfg, &device, &|| 1_000_100, &no_sleep).unwrap();
+    assert_eq!(t.token.expose(), ADMIN_READ);
+    // Past the margin: a refresh with the admin audience.
+    let t = admin_mcp_token(&http(), &cfg, &device, &|| 1_000_840, &no_sleep).unwrap();
+    assert_eq!(t.token.expose(), "adm-2");
+    // The stored access stays when the new token has no claim.
+    assert_eq!(
+        admin_status(&cfg, store.as_ref())
+            .unwrap()
+            .unwrap()
+            .admin_access
+            .as_deref(),
+        Some("read")
+    );
+    // The end of the session deletes it, with the admin text.
+    let e = admin_mcp_token(&http(), &cfg, &device, &|| 1_002_000, &no_sleep).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "prego: the admin session ended; run prego login --admin again."
+    );
+    assert!(store.0.lock().unwrap().is_empty());
+    let e = admin_mcp_token(&http(), &cfg, &device, &|| 1_002_000, &no_sleep).unwrap_err();
+    assert!(e.to_string().contains("prego login --admin"), "{e}");
+
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 4);
+    let body: serde_json::Value = serde_json::from_str(&reqs[0].body).unwrap();
+    assert_eq!(
+        body,
+        serde_json::json!({"client":"prego-cli/test","access":[{"admin":"write"}]})
+    );
+    let form = reqs[2].form();
+    assert_eq!(reqs[2].target, "/v1/sts/token/e/k7mq");
+    assert_eq!(form["grant_type"], "refresh_token");
+    assert_eq!(form["refresh_token"], "rt-a1");
+    assert_eq!(form["audience"], "prego-admin-mcp");
+    assert!(!form.contains_key("resource"));
+    assert_eq!(reqs[3].form()["refresh_token"], "rt-a2");
+}
+
+#[test]
+fn admin_logout_leaves_the_package_session() {
+    let server = MockServer::start(vec![
+        start_answer(),
+        token_answer("reg-1", "rt-1", true),
+        start_answer(),
+        admin_answer("adm-1", "rt-a1"),
+        MockResponse::json(200, "{}"),
+    ]);
+    let store = Arc::new(MemStore::default());
+    let cfg = logged_in(&server, &store);
+    let code = start_admin(&http(), &cfg, "c", false, &no_sleep).unwrap();
+    wait_for_admin_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(
+        admin_logout(&http(), &cfg, store.as_ref(), &no_sleep).unwrap(),
+        Logout::Revoked
+    );
+    assert!(admin_status(&cfg, store.as_ref()).unwrap().is_none());
+    assert_eq!(refresh_token_in(&store, &cfg), "rt-1");
+    let reqs = server.requests();
+    assert_eq!(reqs[4].form()["refresh_token"], "rt-a1");
+    assert_eq!(
+        admin_logout(&http(), &cfg, store.as_ref(), &no_sleep).unwrap(),
+        Logout::NoSession
+    );
+}
+
+#[test]
+fn a_new_login_ends_the_older_session_of_the_same_kind() {
+    let server = MockServer::start(vec![
+        start_answer(),
+        token_answer("reg-1", "rt-1", true),
+        start_answer(),
+        admin_answer("adm-1", "rt-a1"),
+        start_answer(),
+        admin_answer("adm-2", "rt-a2"),
+        MockResponse::json(200, "{}"),
+        start_answer(),
+        token_answer("reg-2", "rt-2", true),
+        MockResponse::json(500, r#"{"error":"server_error"}"#),
+        MockResponse::json(500, r#"{"error":"server_error"}"#),
+        MockResponse::json(500, r#"{"error":"server_error"}"#),
+    ]);
+    let store = Arc::new(MemStore::default());
+    let cfg = logged_in(&server, &store);
+    // The first admin login: no older admin session, nothing to end. The package session is another kind.
+    let code = start_admin(&http(), &cfg, "c", false, &no_sleep).unwrap();
+    let a = wait_for_admin_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(a.warning, None);
+    // A second admin login: the new session is stored, then the older one is ended at the STS.
+    let code = start_admin(&http(), &cfg, "c", true, &no_sleep).unwrap();
+    let a = wait_for_admin_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(a.warning, None);
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 7);
+    assert_eq!(reqs[6].target, "/v1/sts/device/e/k7mq/revoke");
+    assert_eq!(reqs[6].form()["refresh_token"], "rt-a1");
+    let text = store.load(&admin_session_key(&cfg)).unwrap().unwrap();
+    assert!(text.contains("rt-a2") && !text.contains("rt-a1"));
+    // The package session is not touched by the admin logins.
+    assert_eq!(refresh_token_in(&store, &cfg), "rt-1");
+
+    // A second package login whose revoke fails: the new session stays, with a warning only.
+    let code = start(&http(), &cfg, "c", &Access::request(false), &no_sleep).unwrap();
+    let a = wait_for_approval(
+        &http(),
+        &cfg,
+        store.as_ref(),
+        &code,
+        &|| 1_000_000,
+        &no_sleep,
+    )
+    .unwrap();
+    assert_eq!(refresh_token_in(&store, &cfg), "rt-2");
+    let w = a.warning.expect("a warning");
+    assert!(
+        w.contains("dvs_1") && w.contains("Settings, Your sessions"),
+        "{w}"
+    );
+    assert!(!w.contains("rt-1"), "{w}");
+    assert_eq!(server.requests()[9].form()["refresh_token"], "rt-1");
 }
