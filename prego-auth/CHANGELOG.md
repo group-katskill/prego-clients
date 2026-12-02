@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-02
+
+Version 1.6.0 (minor).
+
 ### Added
 
 - Admin sessions (ADR-0064 section 4.2 P1, registry 1.36.0): `session::start_admin`, `wait_for_admin_approval`,

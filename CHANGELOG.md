@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-02
+
+Version 1.6.0 with `prego` 1.6.0: `prego login --admin` and `prego mcp-header` for the tenant admin MCP
+1.1.0 (ADR-0064 phase 1b), and the `mcp/` folder.
+
 ### Added
 
 - `mcp/`: tenant admin MCP 1.1.0 (registry 1.36.0). The README tells people how to connect with
@@ -16,6 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   from the STS, the rules), `tools.json` (28 tools, the same file as the registry makes), two agent skills
   (`onboard-gitlab-ci-job`, `grant-read-on-namespace`) and their example calls with fake IDs. The README section
   "Admin MCP (coming)" is now "Admin MCP" with a link to `mcp/`.
+
+### Fixed
+
+- Site, README and consumer quickstart: the install text names version 1.6.0, and the cosign example uses the tag
+  `prego-clients-v1.6.0`. crates.io stays at 1.3.0 until the crates.io publish.
 
 ## [1.5.0] - 2026-12-01
 
