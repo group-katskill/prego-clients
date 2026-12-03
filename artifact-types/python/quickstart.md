@@ -101,7 +101,14 @@ prego exec -- python3 -m twine upload dist/*     # or twine
 `keyrings.prego` is a keyring backend in this repository (`keyrings-prego/`). For a Prego Python host it runs
 `prego token --python --url <index url>`; for every other host it gives nothing. `prego token --python` caches
 the token (mode 0600, in `$XDG_RUNTIME_DIR`) until one minute before it ends, so nested pip runs make no new
-exchange. It is not on pypi.org yet. Until then, use `prego exec`.
+exchange. Install it from pypi.org in the same environment as `keyring`:
+
+```sh
+pip install keyrings.prego
+pip install --keyring-provider import --index-url https://pypi.prego.k8skill.com/t/acme/default/simple/ acme-core
+```
+
+For uv and pip, `prego exec -- <command>` is often simpler: it needs no keyring.
 
 ## CI
 
