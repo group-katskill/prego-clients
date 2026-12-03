@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- README, site and consumer quickstart: crates.io has all five crates at 1.6.0 (they said 1.3.0). Versions 1.4.0
+  and 1.5.0 are only on the GitHub releases.
+
 ## [1.6.0] - 2026-12-02
 
 Version 1.6.0 with `prego` 1.6.0: `prego login --admin` and `prego mcp-header` for the tenant admin MCP
