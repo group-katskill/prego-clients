@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- README and Python quickstart: `keyrings.prego` is on pypi.org (`pip install keyrings.prego`). They said it was
+  not on pypi.org yet.
+
 ### Added
 
 - `.github/workflows/pypi.yml`: publishes `keyrings.prego` to pypi.org with PyPI trusted publishing (OIDC) on a tag

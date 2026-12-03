@@ -329,7 +329,7 @@ prego python publish dist/*        # upload wheels and sdists (at most 90 MiB ea
 - `prego exec` uses the Python mode for `uv`, `pip`, `python`, `twine`, `poetry`, `pdm` and `hatch`, or with
   `--python`. `--pip` also sets `PIP_EXTRA_INDEX_URL`.
 - `prego token --python` prints a Python token for tools and for the keyring helper `keyrings.prego`
-  (`keyrings-prego/`, not on pypi.org yet).
+  (`pip install keyrings.prego`, source in `keyrings-prego/`).
 - Use uv or Poetry with the explicit index, against dependency confusion.
 
 The [Python guide](artifact-types/python/quickstart.md) has pip, Poetry, publishing, CI and the errors.
