@@ -60,7 +60,7 @@ jobs:
 
   keyrings-prego:
     # keyrings.prego (pure Python): build the sdist and the wheel, install the wheel, run the tests against
-    # the installed package with a fake prego. It is not published from CI.
+    # the installed package with a fake prego. pypi.yml publishes it on a keyrings-prego-vX.Y.Z tag.
     name: keyrings.prego build and test
     runs-on: ubuntu-24.04
     timeout-minutes: 15

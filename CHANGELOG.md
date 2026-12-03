@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `.github/workflows/pypi.yml`: publishes `keyrings.prego` to pypi.org with PyPI trusted publishing (OIDC) on a tag
+  `keyrings-prego-vX.Y.Z`. Only the publish job has `id-token: write`, in the GitHub environment `pypi`. No API
+  token.
+
 ### Fixed
 
 - README, site and consumer quickstart: crates.io has all five crates at 1.6.0 (they said 1.3.0). Versions 1.4.0
