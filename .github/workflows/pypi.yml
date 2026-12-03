@@ -1,0 +1,72 @@
+name: Publish keyrings.prego
+
+# Publishes keyrings.prego (keyrings-prego/) to pypi.org with PyPI trusted publishing (OIDC). There is no API
+# token: pypi.org trusts this workflow file, in the GitHub environment `pypi`, of group-katskill/prego-clients.
+# Tag: keyrings-prego-vX.Y.Z, where X.Y.Z is the version in keyrings-prego/pyproject.toml.
+
+on:
+  push:
+    tags:
+      - "keyrings-prego-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test keyrings.prego
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag matches pyproject.toml
+        working-directory: keyrings-prego
+        run: |
+          want="${GITHUB_REF_NAME#keyrings-prego-v}"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          echo "Tag: ${GITHUB_REF_NAME}. pyproject.toml: ${version}."
+          test "$version" = "$want"
+
+      - name: Build the sdist and the wheel, and test the wheel
+        working-directory: keyrings-prego
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet build==1.6.1 pytest==9.2.0 keyring==25.7.0 twine==7.0.0
+          "$RUNNER_TEMP/venv/bin/python" -m build --outdir "$GITHUB_WORKSPACE/dist" .
+          "$RUNNER_TEMP/venv/bin/twine" check --strict "$GITHUB_WORKSPACE"/dist/*
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --no-deps "$GITHUB_WORKSPACE"/dist/*.whl
+          cp -r tests "$RUNNER_TEMP/tests"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -q -p no:cacheprovider tests
+          ls -l "$GITHUB_WORKSPACE/dist"
+          sha256sum "$GITHUB_WORKSPACE"/dist/*
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keyrings-prego-dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to pypi.org
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/keyrings.prego/
+    permissions:
+      # Only this job gets an OIDC token, and pypi.org exchanges it for a short upload token.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: keyrings-prego-dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
