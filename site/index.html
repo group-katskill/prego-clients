@@ -102,7 +102,7 @@
               <a class="btn btn-primary" href="#install">Install</a>
               <a class="btn btn-ghost" href="https://github.com/group-katskill/prego-clients">Source on GitHub</a>
             </div>
-            <p class="hero-note">Cargo 1.74 or later. Linux x86_64 binaries on every release; Linux arm64 and macOS come after the 2.0 release.</p>
+            <p class="hero-note">Cargo 1.74 or later. Linux x86_64 binaries on every release, and the cargo helper for Windows x86_64 after 1.6.0; Linux arm64 and macOS come after the 2.0 release.</p>
           </div>
           <div class="terminal" aria-label="Example">
             <div class="terminal-bar"><span></span><span></span><span></span><b>shell</b></div>
@@ -234,6 +234,7 @@
                 </thead>
                 <tbody>
                   <tr><td><code>x86_64-unknown-linux-musl</code></td><td>Static. No OpenSSL.</td></tr>
+                  <tr><td><code>x86_64-pc-windows-msvc</code></td><td><code>cargo-credential-prego</code> only, after 1.6.0: a <code>.zip</code> with the <code>.exe</code>. No Visual C++ runtime necessary. Not in <code>install.sh</code>; see <a href="https://github.com/group-katskill/prego-clients#windows">Windows in the README</a>.</td></tr>
                   <tr><td>Linux arm64, macOS</td><td>After the 2.0 release. Until then, use <code>cargo install</code>.</td></tr>
                 </tbody>
               </table>

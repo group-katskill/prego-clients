@@ -58,6 +58,42 @@ jobs:
 
   # The macOS job is off while releases are x86_64 only (the operator, 2026-11-25); it comes back after 2.0.
 
+  windows:
+    # The release ships cargo-credential-prego for x86_64-pc-windows-msvc (release.yml). This job builds it the
+    # same way, and tests prego-auth and the helper on Windows, with the Windows Credential Manager store.
+    name: Windows cargo-credential-prego
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup default "$RUST_VERSION"
+
+      - name: cargo clippy
+        run: cargo clippy --locked -p prego-auth -p cargo-credential-prego --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --locked -p prego-auth -p cargo-credential-prego
+
+      - name: Release build (as release.yml)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --locked --release -p cargo-credential-prego --target x86_64-pc-windows-msvc
+          ls -l target/x86_64-pc-windows-msvc/release/cargo-credential-prego.exe
+
+      - name: "TEMPORARY probe: do prego and docker-credential-prego build on Windows?"
+        continue-on-error: true
+        run: cargo check --locked -p prego -p docker-credential-prego
+
   keyrings-prego:
     # keyrings.prego (pure Python): build the sdist and the wheel, install the wheel, run the tests against
     # the installed package with a fake prego. pypi.yml publishes it on a keyrings-prego-vX.Y.Z tag.

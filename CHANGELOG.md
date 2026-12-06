@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Release: `cargo-credential-prego-x86_64-pc-windows-msvc.zip` (with a `.sha256` file and a line in `SHA256SUMS`),
+  built on a GitHub-hosted Windows runner with the C runtime linked in. `docker-credential-prego` and `prego` stay
+  Linux only. CI: a Windows job runs clippy and the tests of `prego-auth` and `cargo-credential-prego`, with a
+  Windows Credential Manager round trip, and the release build. README and site: Windows install notes.
+
 ### Changed
 
 - README and Python quickstart: `keyrings.prego` is on pypi.org (`pip install keyrings.prego`). They said it was

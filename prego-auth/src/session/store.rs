@@ -414,6 +414,28 @@ mod keychain {
             }
         }
     }
+
+    /// Runs on the Windows CI job: a real Windows Credential Manager entry.
+    #[cfg(all(test, windows))]
+    mod windows_tests {
+        use super::*;
+
+        #[test]
+        fn credential_manager_round_trip() {
+            assert!(works(Backend::Native));
+            let store = Keychain(Backend::Native);
+            assert_eq!(store.name(), "Windows Credential Manager");
+            let key = format!("ci-test:{}", std::process::id());
+            let value = "x".repeat(1280);
+            store.save(&key, &value).unwrap();
+            assert_eq!(store.load(&key).unwrap().as_deref(), Some(value.as_str()));
+            // Credential Manager keeps at most 2560 bytes, and keyring writes UTF-16: 1280 characters.
+            let e = store.save(&key, &"x".repeat(1281)).unwrap_err();
+            assert!(e.contains("UTF-16"), "{e}");
+            store.delete(&key).unwrap();
+            assert_eq!(store.load(&key).unwrap(), None);
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 name: Release
 
 # One release for the workspace: cargo-credential-prego, docker-credential-prego and prego, with the same
-# version. Tag: prego-clients-vX.Y.Z.
+# version. Tag: prego-clients-vX.Y.Z. Linux gets all three binaries; Windows gets cargo-credential-prego only.
 
 on:
   push:
@@ -43,12 +43,24 @@ jobs:
     needs: check-tag
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The binaries of this target (a word list).
+      BINARIES: ${{ matrix.binaries }}
     strategy:
       fail-fast: true
       matrix:
         include:
           - target: x86_64-unknown-linux-musl
             os: ubuntu-24.04
+            binaries: cargo-credential-prego docker-credential-prego prego
+          # GitHub-hosted Windows (the xkd1 runners are Linux only). Only the cargo credential helper (Prego-QB
+          # #090, 2026-12-06). The CRT is linked in, so the binary needs no Visual C++ runtime.
+          - target: x86_64-pc-windows-msvc
+            os: windows-2025
+            binaries: cargo-credential-prego
           # x86_64 only for now (the operator, 2026-11-25): Linux arm64 and macOS builds come back after the 2.0
           # release. To add them again, restore aarch64-unknown-linux-musl (ubuntu-24.04) and aarch64-apple-darwin
           # (macos-15; the keychain code needs the macOS SDK).
@@ -83,13 +95,14 @@ jobs:
         run: |
           args=()
           for bin in $BINARIES; do args+=(-p "$bin"); done
-          build=zigbuild
-          if [ "$RUNNER_OS" = macOS ]; then build=build; fi
+          build=build
+          if [ "$RUNNER_OS" = Linux ]; then build=zigbuild; fi
+          if [ "$RUNNER_OS" = Windows ]; then export RUSTFLAGS="-C target-feature=+crt-static"; fi
           PREGO_GIT_COMMIT="${GITHUB_SHA::12}" \
             cargo "$build" --locked --release "${args[@]}" --target "$TARGET"
 
-      # One archive with all three binaries (for install.sh), and one archive per binary (for CI jobs
-      # that need only one). Each archive has a .sha256 file.
+      # Linux and macOS: one archive with all three binaries (for install.sh), and one archive per binary (for CI
+      # jobs that need only one). Windows: one zip per binary. Each archive has a .sha256 file.
       - name: Package with SHA-256 sums
         env:
           TARGET: ${{ matrix.target }}
@@ -97,15 +110,25 @@ jobs:
           out="target/${TARGET}/release"
           mkdir -p dist
           cp LICENSE NOTICE README.md "$out/"
-          # shellcheck disable=SC2086 # BINARIES is a word list
-          tar -C "$out" -czf "dist/prego-clients-${TARGET}.tar.gz" $BINARIES LICENSE NOTICE README.md
-          for bin in $BINARIES; do
-            tar -C "$out" -czf "dist/${bin}-${TARGET}.tar.gz" "$bin" LICENSE NOTICE README.md
-          done
+          if [ "$RUNNER_OS" = Windows ]; then
+            for bin in $BINARIES; do
+              (cd "$out" && 7z a -tzip -bso0 -bsp0 "$GITHUB_WORKSPACE/dist/${bin}-${TARGET}.zip" \
+                "${bin}.exe" LICENSE NOTICE README.md)
+            done
+          else
+            # shellcheck disable=SC2086 # BINARIES is a word list
+            tar -C "$out" -czf "dist/prego-clients-${TARGET}.tar.gz" $BINARIES LICENSE NOTICE README.md
+            for bin in $BINARIES; do
+              tar -C "$out" -czf "dist/${bin}-${TARGET}.tar.gz" "$bin" LICENSE NOTICE README.md
+            done
+          fi
           cd dist
+          shopt -s nullglob
           # macOS has shasum, not sha256sum. The output format is the same.
-          for f in *.tar.gz; do
-            if command -v sha256sum > /dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi > "$f.sha256"
+          for f in *.tar.gz *.zip; do
+            # Git Bash on Windows marks binary mode with " *"; write the plain "<hash>  <file>" form everywhere.
+            if command -v sha256sum > /dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi \
+              | sed "s/ \*/  /" > "$f.sha256"
           done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -137,7 +160,7 @@ jobs:
         run: |
           cp install.sh dist/
           cd dist
-          sha256sum install.sh ./*.tar.gz | sed 's| \./| |' > SHA256SUMS
+          sha256sum install.sh ./*.tar.gz ./*.zip | sed 's| \./| |' > SHA256SUMS
           cat SHA256SUMS
 
       # SHA256SUMS lists every asset, so its signature covers all of them. The bundle holds the signature, the
@@ -173,7 +196,7 @@ jobs:
             "${extra[@]}" \
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
-            --notes "cargo-credential-prego, docker-credential-prego and prego. See the CHANGELOG.md of each crate. Install: download install.sh and run it, or check each archive with its .sha256 file. SHA256SUMS is signed with cosign (keyless, GitHub OIDC): see Verify a release in the README."
+            --notes "cargo-credential-prego, docker-credential-prego and prego for x86_64 Linux, and cargo-credential-prego for x86_64 Windows. See the CHANGELOG.md of each crate. Install: download install.sh and run it, or check each archive with its .sha256 file. SHA256SUMS is signed with cosign (keyless, GitHub OIDC): see Verify a release in the README."
 
   # crates.io publish is not part of this workflow. It needs a separate go and the CARGO_REGISTRY_TOKEN
   # secret. Order when it comes: prego-auth first, then the three binaries.
