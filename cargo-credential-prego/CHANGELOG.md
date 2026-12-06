@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- A prebuilt binary for 64-bit Windows (`x86_64-pc-windows-msvc`) in the GitHub release. A `prego login` session
+  is read from the Windows Credential Manager; until `prego` has a Windows build, use an API key or a CI identity.
+
 ## [1.6.0] - 2026-12-02
 
 Version 1.6.0 with `prego` 1.6.0 (`prego login --admin`, `prego mcp-header`). No change in

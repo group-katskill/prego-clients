@@ -149,10 +149,12 @@ version, and it installs the same `prego` binary. Install one of the two, not bo
 Each [GitHub release](https://github.com/group-katskill/prego-clients/releases) (tag `prego-clients-vX.Y.Z`) has
 prebuilt binaries with SHA-256 sums for:
 
-- `x86_64-unknown-linux-musl` (static)
+- `x86_64-unknown-linux-musl` (static): all three binaries.
+- `x86_64-pc-windows-msvc`: `cargo-credential-prego` only, in releases after 1.6.0. See [Windows](#windows).
 
-Prebuilt binaries are Linux x86_64 only for now. Linux arm64 and macOS binaries come after the 2.0 release. On
-those systems, use `cargo install` (Cargo 1.74 or later). Earlier releases keep their arm64 and macOS binaries.
+Prebuilt binaries are Linux x86_64 and the Windows cargo helper only for now. Linux arm64 and macOS binaries come
+after the 2.0 release. On those systems, use `cargo install` (Cargo 1.74 or later). Earlier releases keep their
+arm64 and macOS binaries.
 
 `prego-clients-<target>.tar.gz` holds all three binaries. `<binary>-<target>.tar.gz` holds one binary, for CI
 jobs that need only one. `SHA256SUMS` lists all files. Check a download:
@@ -186,6 +188,35 @@ sha256sum --ignore-missing -c SHA256SUMS
 Releases before 0.3.0 are not signed.
 
 Releases up to 0.1.2 have the tag `cargo-credential-prego-vX.Y.Z` and hold only `cargo-credential-prego`.
+
+### Windows
+
+Releases after 1.6.0 have `cargo-credential-prego-x86_64-pc-windows-msvc.zip`, for 64-bit Windows 10 and later.
+It holds `cargo-credential-prego.exe`, with the C runtime linked in, so no Visual C++ runtime is necessary.
+`install.sh` does not install it. `docker-credential-prego` and `prego` have no Windows binary.
+
+Download it in PowerShell, check its SHA-256 sum, and copy the binary to the Cargo `bin` folder (it is on your
+`PATH` after a rustup install):
+
+```powershell
+$base = "https://github.com/group-katskill/prego-clients/releases/latest/download"
+$zip = "cargo-credential-prego-x86_64-pc-windows-msvc.zip"
+Invoke-WebRequest "$base/$zip" -OutFile $zip
+Invoke-WebRequest "$base/$zip.sha256" -OutFile "$zip.sha256"
+$want = (Get-Content "$zip.sha256").Split(" ")[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $want) { throw "SHA-256 sum is not correct" }
+Expand-Archive $zip -DestinationPath prego-download -Force
+Copy-Item prego-download\cargo-credential-prego.exe "$env:USERPROFILE\.cargo\bin\"
+```
+
+`SHA256SUMS` lists the zip too, so [Verify a release](#verify-a-release) also covers it. `cargo install
+cargo-credential-prego` also works on Windows, if the Visual Studio C++ build tools are installed.
+
+Configure Cargo as on Linux ([Configure Cargo](#configure-cargo)). On Windows the helper finds its identity from
+`PREGO_API_KEY`, `PREGO_ID_TOKEN` (GitLab CI), GitHub Actions OIDC, `PREGO_TOKEN_FILE` or `PREGO_SVID_FILE`.
+It reads a `prego login` session from the Windows Credential Manager (service `prego`), but there is no Windows
+build of `prego` yet, so no session can be made on Windows. On a Windows laptop, use an API key
+([API key](#api-key)).
 
 Cargo 1.74 or later is necessary.
 
