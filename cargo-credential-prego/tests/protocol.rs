@@ -18,6 +18,11 @@ fn session(env: &[(&str, &str)], requests: &[Value]) -> (Value, Vec<Value>, Stri
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // Winsock needs SystemRoot: without it a socket fails with os error 10106.
+    #[cfg(windows)]
+    if let Some(v) = std::env::var_os("SystemRoot") {
+        cmd.env("SystemRoot", v);
+    }
     for (k, v) in env {
         cmd.env(k, v);
     }
