@@ -94,10 +94,6 @@ jobs:
           cargo build --locked --release -p cargo-credential-prego --target x86_64-pc-windows-msvc
           ls -l target/x86_64-pc-windows-msvc/release/cargo-credential-prego.exe
 
-      - name: "TEMPORARY probe: do prego and docker-credential-prego build on Windows?"
-        continue-on-error: true
-        run: cargo check --locked -p prego -p docker-credential-prego
-
   keyrings-prego:
     # keyrings.prego (pure Python): build the sdist and the wheel, install the wheel, run the tests against
     # the installed package with a fake prego. pypi.yml publishes it on a keyrings-prego-vX.Y.Z tag.

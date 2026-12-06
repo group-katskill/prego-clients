@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Windows Credential Manager round trip, and the release build. README and site: Windows install notes.
   The Windows jobs set `core.longpaths` before checkout (some test vector paths are longer than 260 characters),
   and the helper's protocol tests keep `SystemRoot` on Windows (Winsock needs it).
+  A one-time CI check showed that `prego` and `docker-credential-prego` also compile on Windows (one `unused_mut`
+  warning in `prego/src/sqlite/db.rs`). They are not built or tested on Windows.
 
 ### Changed
 
