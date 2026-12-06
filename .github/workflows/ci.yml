@@ -68,6 +68,10 @@ jobs:
       run:
         shell: bash
     steps:
+      # Some test vector paths are longer than the 260 characters that Git for Windows allows by default.
+      - name: Allow long paths in git
+        run: git config --system core.longpaths true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
