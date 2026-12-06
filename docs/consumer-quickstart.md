@@ -38,7 +38,7 @@ Or download a prebuilt binary from the
 
 ```sh
 TARGET=x86_64-unknown-linux-musl   # the only release target; Linux arm64 and macOS come after 2.0
-VERSION=1.6.0
+VERSION=1.6.1
 BASE=https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v$VERSION
 curl -fsSLO "$BASE/cargo-credential-prego-$TARGET.tar.gz"
 curl -fsSLO "$BASE/cargo-credential-prego-$TARGET.tar.gz.sha256"

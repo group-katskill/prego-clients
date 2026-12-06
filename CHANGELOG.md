@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-06
+
+Version 1.6.1 (patch): `cargo-credential-prego` for x86_64 Windows in the GitHub release. No change in
+the Linux binaries.
+
 ### Added
 
 - Release: `cargo-credential-prego-x86_64-pc-windows-msvc.zip` (with a `.sha256` file and a line in `SHA256SUMS`),
@@ -16,17 +21,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the helper's protocol tests keep `SystemRoot` on Windows (Winsock needs it).
   A one-time CI check showed that `prego` and `docker-credential-prego` also compile on Windows (one `unused_mut`
   warning in `prego/src/sqlite/db.rs`). They are not built or tested on Windows.
-
-### Changed
-
-- README and Python quickstart: `keyrings.prego` is on pypi.org (`pip install keyrings.prego`). They said it was
-  not on pypi.org yet.
-
-### Added
-
 - `.github/workflows/pypi.yml`: publishes `keyrings.prego` to pypi.org with PyPI trusted publishing (OIDC) on a tag
   `keyrings-prego-vX.Y.Z`. Only the publish job has `id-token: write`, in the GitHub environment `pypi`. No API
   token.
+
+### Changed
+
+- The crate versions and `Cargo.lock` move to 1.6.1; README, site and consumer quickstart name 1.6.1 for the
+  release download and the signature check. crates.io stays at 1.6.0.
+- README and Python quickstart: `keyrings.prego` is on pypi.org (`pip install keyrings.prego`). They said it was
+  not on pypi.org yet.
 
 ### Fixed
 

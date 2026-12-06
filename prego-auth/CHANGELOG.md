@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-06
+
+Version 1.6.1 (patch). No change in the library code.
+
+### Added
+
+- A Windows-only test: a real Windows Credential Manager entry is written, read and deleted, and a value of
+  more than 1280 characters is refused (2560 bytes of UTF-16).
+
 ## [1.6.0] - 2026-12-02
 
 Version 1.6.0 (minor).
