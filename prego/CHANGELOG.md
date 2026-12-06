@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-06
+
+Version 1.6.1 (patch). No change in `prego`.
+
 ### Changed
 
 - `Cargo.lock`: `pin-project-lite` 0.2.19 (was 0.2.17, which is yanked on crates.io). No code change.

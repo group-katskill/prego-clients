@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-06
+
+Version 1.6.1 (patch).
+
 ### Added
 
 - A prebuilt binary for 64-bit Windows (`x86_64-pc-windows-msvc`) in the GitHub release. A `prego login` session
