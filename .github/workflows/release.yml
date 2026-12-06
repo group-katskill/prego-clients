@@ -65,6 +65,11 @@ jobs:
           # release. To add them again, restore aarch64-unknown-linux-musl (ubuntu-24.04) and aarch64-apple-darwin
           # (macos-15; the keychain code needs the macOS SDK).
     steps:
+      # Some test vector paths are longer than the 260 characters that Git for Windows allows by default.
+      - name: Allow long paths in git
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
