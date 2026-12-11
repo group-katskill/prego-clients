@@ -633,7 +633,8 @@ From registry 1.34.0. The tenant admin MCP lets an agent, a CI job or a script m
 configs, principals, grants, audit and usage. The endpoint is `https://api.prego.k8skill.com/v1/admin/mcp`; it takes a
 machine admin token from the STS (audience `prego-admin`). From registry 1.36.0 (MCP 1.1.0) people use it too:
 `prego login --admin [--write]` makes an admin session, and `prego mcp-header` gives the MCP header to Claude Code (a
-`headersHelper`) or another MCP client.
+`headersHelper`) or another MCP client. From registry 1.39.0 (MCP 1.3.0) a person can also connect an app (for example
+Claude) with OAuth and only the MCP URL; this is not open yet on the Prego service.
 
 [`mcp/`](mcp/) has the connect steps and the rules, the tool catalog (`tools.json`, 28 tools), agent skills and
 example calls.
