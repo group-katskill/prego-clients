@@ -13,6 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   OAuth facts for app builders. A note says that OAuth app connections are not open yet on the Prego service.
   README: one line on the OAuth connect.
 
+### Changed
+
+- `mcp/tools.json`: the tenant admin MCP 1.3.0 catalog (registry 1.39.0), 82 tools (was 1.1.0, 28 tools). The file
+  is a copy of the registry's generated `mcp/tools.json` (`mcp:catalog --check` passes on monorepo main 55818dc).
+  New: the phase 2 tools, the field `people_only` on every tool, and more `delete_impact_get` collections.
+  `mcp/README.md`: the server line, the `vars:write` scope, the plan gating, `people_only` and the two new `confirm`
+  tools. README: the tool count.
+
 ## [1.6.1] - 2026-12-06
 
 Version 1.6.1 (patch): `cargo-credential-prego` for x86_64 Windows in the GitHub release. No change in
