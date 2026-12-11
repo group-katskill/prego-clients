@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `mcp/README.md`: the OAuth connect steps for the tenant admin MCP (MCP 1.3.0, registry 1.39.0): Claude (claude.ai
+  and Claude Desktop), Claude Code and other MCP clients, the consent page, the connection rules and limits, and the
+  OAuth facts for app builders. A note says that OAuth app connections are not open yet on the Prego service.
+  README: one line on the OAuth connect.
+
 ## [1.6.1] - 2026-12-06
 
 Version 1.6.1 (patch): `cargo-credential-prego` for x86_64 Windows in the GitHub release. No change in
