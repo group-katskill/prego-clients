@@ -636,7 +636,7 @@ machine admin token from the STS (audience `prego-admin`). From registry 1.36.0 
 `headersHelper`) or another MCP client. From registry 1.39.0 (MCP 1.3.0) a person can also connect an app (for example
 Claude) with OAuth and only the MCP URL; this is not open yet on the Prego service.
 
-[`mcp/`](mcp/) has the connect steps and the rules, the tool catalog (`tools.json`, 28 tools), agent skills and
+[`mcp/`](mcp/) has the connect steps and the rules, the tool catalog (`tools.json`, MCP 1.3.0, 82 tools), agent skills and
 example calls.
 
 ## Not in the registry

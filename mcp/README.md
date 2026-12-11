@@ -5,7 +5,8 @@ audit and usage. Agents (any MCP client), CI jobs and scripts use it.
 
 - Endpoint: `https://api.prego.k8skill.com/v1/admin/mcp`
 - Transport: MCP Streamable HTTP, stateless. Send one JSON-RPC message per `POST`. The answers are JSON.
-- Server: `prego-tenant-admin` 1.1.0 (registry 1.36.0). The tool catalog is `tools.json` in this folder.
+- Server: `prego-tenant-admin` 1.3.0 (registry 1.39.0). The tool catalog is `tools.json` in this folder: 82 tools
+  (57 read, 18 write, 7 destructive).
 
 ## Connect
 
@@ -119,8 +120,9 @@ The server follows the MCP authorization spec (OAuth 2.1).
 A person gives admin scopes to a principal in the console first:
 
 1. In the console, open the principal (OIDC or SPIFFE) and set its admin scopes. Each scope gives one group of tools:
-   `admin:read` (every read tool; `caller_get` needs no scope), `namespaces:write`, `trust_configs:write`,
-   `principals:write`, `grants:write`.
+   `admin:read` (every read tool; `caller_get` needs no scope), `namespaces:write` (also the npm scope and Go prefix
+   tools), `trust_configs:write`, `principals:write`, `grants:write`, `vars:write` (the Release Variables write
+   tools).
    `grants:write` needs an admin namespace. A GitLab or GitHub principal with a write scope needs a protected-ref or
    environment pin.
 2. The job or agent exchanges its own identity at the STS for an admin token (15 minutes):
@@ -143,11 +145,13 @@ A person gives admin scopes to a principal in the console first:
 - `caller_get` shows who you are: for a machine, its principal and admin scopes; for a person, the member, the role
   and the session access.
 - `tools/list` shows only the tools that your scopes (a person: role and session access) and your plan allow. A tool you cannot call answers as an unknown
-  tool (`-32602`). On the Consumer plan, the namespace and grant write tools are hidden; on Indie, `namespace_create`
-  is hidden.
+  tool (`-32602`). On the Consumer plan, the write tools for namespaces, grants, npm scopes, Go prefixes and Release
+  Variables are hidden; on Indie, `namespace_create` is hidden (`hidden_on_plans` in `tools.json`). `members_list` is
+  for people only (`people_only`): a machine never gets it.
 - Tools that remove or cut access (`trust_config_delete`, `principal_disable`, `principal_revoke`,
-  `principal_delete`, `grant_delete`) need `confirm` = the object's name (for a grant, its ID). Deletes stay 72 hours
-  in a grace period, and the `*_restore` tools undo them.
+  `principal_delete`, `grant_delete`, `npm_scope_delete`, `go_prefix_delete`) need `confirm` = the object's name (for
+  a grant, its ID; for an npm scope, the scope; for a Go prefix, the prefix). These tools have `requires_confirm` in
+  `tools.json`. Deletes stay 72 hours in a grace period, and the `*_restore` tools undo them.
 - A machine can give only access that it holds itself, never to itself, and only in its admin namespace.
 - A token that is not an admin token or an admin MCP session token gets `401`. An ended admin session gets `401`
   "the admin session ended": run `prego login --admin` again, or connect the app again.
