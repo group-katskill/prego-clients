@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- ADR-0068 advisory gate: CI job `cargo deny advisories` runs `cargo deny --locked check advisories` (cargo-deny
+  0.22.3, SHA-256 checked) on each pull request and on `main`. `deny.toml`: every advisory of every severity fails,
+  unmaintained and yanked crates too. No exceptions; an exception needs the operator's approval and expires in 90 days
+  or less. `Cargo.lock`: serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659), url 2.5.9
+  (RUSTSEC-2026-0592), form_urlencoded 1.2.3, and serde, serde_core and serde_derive 1.0.230 (1.0.229 is yanked).
+- ADR-0068 release SBOM: the release workflow makes a CycloneDX 1.5 JSON SBOM (cargo-cyclonedx 0.5.10, SHA-256
+  checked) for each released crate and target, with a `.sha256` file. `SHA256SUMS` lists the SBOMs, so the cosign
+  signature covers them. The `SHA256SUMS` step uses `nullglob` now. README and site: how to verify an SBOM.
 - `mcp/README.md`: the OAuth connect steps for the tenant admin MCP (MCP 1.3.0, registry 1.39.0): Claude (claude.ai
   and Claude Desktop), Claude Code and other MCP clients, the consent page, the connection rules and limits, and the
   OAuth facts for app builders. A note says that OAuth app connections are not open yet on the Prego service.

@@ -252,6 +252,11 @@
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 <span class="p">$ </span>sha256sum --ignore-missing -c SHA256SUMS</code></pre>
             </div>
+            <p>
+              After 1.6.1, each release ships a CycloneDX SBOM for each crate and target
+              (<code>&lt;crate&gt;-&lt;target&gt;.cdx.json</code>). <code>SHA256SUMS</code> lists the SBOMs, so verify an
+              SBOM with the same two commands.
+            </p>
           </div>
         </div>
         <div class="wrap" id="login">
