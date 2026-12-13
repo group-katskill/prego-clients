@@ -312,7 +312,16 @@ mod keychain {
     use super::{SessionStore, NO_SECURE_STORAGE, SERVICE};
     use crate::env::Env;
     use crate::error::Error;
-    use keyring::Entry;
+    use keyring_core::{CredentialStore, Entry};
+    use std::sync::Arc;
+
+    // keyring 4 (keyring-core and the store crates). The entry names are the same as with keyring 3.6, so a
+    // session that keyring 3 wrote is still found:
+    // - macOS Keychain: a generic password, service `prego`, account = the key.
+    // - Windows Credential Manager: a generic credential, target `<key>.prego`, the value in UTF-16.
+    // - Secret Service: see `secret_service_store` (not a keyring crate).
+    // - Kernel keyring: a user key `keyring-rs:<key>@prego` in the session keyring. The store crate's default
+    //   prefix is `keyring:`, so the prefix is set here.
 
     #[derive(Clone, Copy)]
     enum Backend {
@@ -320,32 +329,45 @@ mod keychain {
         #[cfg_attr(target_os = "linux", allow(dead_code))]
         Native,
         #[cfg(target_os = "linux")]
-        SecretService,
-        #[cfg(target_os = "linux")]
         Kernel,
     }
 
-    pub struct Keychain(Backend);
+    pub struct Keychain {
+        backend: Backend,
+        store: Arc<CredentialStore>,
+    }
 
-    fn entry(backend: Backend, key: &str) -> keyring::Result<Entry> {
+    /// Makes the store of `backend`. An error if this computer does not have it.
+    fn store(backend: Backend) -> keyring_core::Result<Arc<CredentialStore>> {
         match backend {
-            Backend::Native => Entry::new(SERVICE, key),
+            #[cfg(target_os = "macos")]
+            Backend::Native => Ok(apple_native_keyring_store::keychain::Store::new()?),
+            #[cfg(windows)]
+            Backend::Native => Ok(windows_native_keyring_store::Store::new()?),
+            #[cfg(not(any(target_os = "macos", windows)))]
+            Backend::Native => Err(keyring_core::Error::NoDefaultStore),
             #[cfg(target_os = "linux")]
-            Backend::SecretService => Ok(Entry::new_with_credential(Box::new(
-                keyring::secret_service::SsCredential::new_with_target(None, SERVICE, key)?,
-            ))),
-            #[cfg(target_os = "linux")]
-            Backend::Kernel => Ok(Entry::new_with_credential(Box::new(
-                keyring::keyutils::KeyutilsCredential::new_with_target(None, SERVICE, key)?,
-            ))),
+            Backend::Kernel => Ok(linux_keyutils_keyring_store::Store::new_with_configuration(
+                &std::collections::HashMap::from([("prefix", "keyring-rs:")]),
+            )?),
         }
     }
 
-    /// True if a read of a probe key works (a missing key is a working store).
-    fn works(backend: Backend) -> bool {
-        match entry(backend, "probe").and_then(|e| e.get_password()) {
-            Ok(_) | Err(keyring::Error::NoEntry) => true,
-            Err(_) => false,
+    impl Keychain {
+        /// The store of `backend`, if a read of a probe key works (a missing key is a working store).
+        fn open(backend: Backend) -> Option<Self> {
+            let k = Keychain {
+                backend,
+                store: store(backend).ok()?,
+            };
+            match k.entry("probe").and_then(|e| e.get_password()) {
+                Ok(_) | Err(keyring_core::Error::NoEntry) => Some(k),
+                Err(_) => None,
+            }
+        }
+
+        fn entry(&self, key: &str) -> keyring_core::Result<Entry> {
+            Entry::new_in_store(&self.store, SERVICE, key)
         }
     }
 
@@ -356,11 +378,13 @@ mod keychain {
             // reads but refuse writes (a locked collection with no unlock prompt): then the kernel keyring
             // takes the session.
             let mut backends: Vec<Box<dyn SessionStore>> = Vec::new();
-            if env.var("DBUS_SESSION_BUS_ADDRESS").is_some() && works(Backend::SecretService) {
-                backends.push(Box::new(Keychain(Backend::SecretService)));
+            if env.var("DBUS_SESSION_BUS_ADDRESS").is_some() {
+                if let Some(s) = super::secret_service_store::SecretServiceStore::open() {
+                    backends.push(Box::new(s));
+                }
             }
-            if works(Backend::Kernel) {
-                backends.push(Box::new(Keychain(Backend::Kernel)));
+            if let Some(k) = Keychain::open(Backend::Kernel) {
+                backends.push(Box::new(k));
             }
             if backends.is_empty() {
                 return Err(Error::Storage(NO_SECURE_STORAGE.into()));
@@ -373,16 +397,16 @@ mod keychain {
         #[cfg(not(target_os = "linux"))]
         {
             let _ = env;
-            if works(Backend::Native) {
-                return Ok(Box::new(Keychain(Backend::Native)));
+            match Keychain::open(Backend::Native) {
+                Some(k) => Ok(Box::new(k)),
+                None => Err(Error::Storage(NO_SECURE_STORAGE.into())),
             }
-            Err(Error::Storage(NO_SECURE_STORAGE.into()))
         }
     }
 
     impl SessionStore for Keychain {
         fn name(&self) -> &'static str {
-            match self.0 {
+            match self.backend {
                 #[cfg(target_os = "macos")]
                 Backend::Native => "macOS Keychain",
                 #[cfg(windows)]
@@ -390,26 +414,24 @@ mod keychain {
                 #[cfg(not(any(target_os = "macos", windows)))]
                 Backend::Native => "OS keychain",
                 #[cfg(target_os = "linux")]
-                Backend::SecretService => "Secret Service",
-                #[cfg(target_os = "linux")]
                 Backend::Kernel => KERNEL_KEYRING,
             }
         }
         fn load(&self, key: &str) -> Result<Option<String>, String> {
-            match entry(self.0, key).and_then(|e| e.get_password()) {
+            match self.entry(key).and_then(|e| e.get_password()) {
                 Ok(v) => Ok(Some(v)),
-                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(keyring_core::Error::NoEntry) => Ok(None),
                 Err(e) => Err(e.to_string()),
             }
         }
         fn save(&self, key: &str, value: &str) -> Result<(), String> {
-            entry(self.0, key)
+            self.entry(key)
                 .and_then(|e| e.set_password(value))
                 .map_err(|e| e.to_string())
         }
         fn delete(&self, key: &str) -> Result<(), String> {
-            match entry(self.0, key).and_then(|e| e.delete_credential()) {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            match self.entry(key).and_then(|e| e.delete_credential()) {
+                Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
                 Err(e) => Err(e.to_string()),
             }
         }
@@ -422,8 +444,7 @@ mod keychain {
 
         #[test]
         fn credential_manager_round_trip() {
-            assert!(works(Backend::Native));
-            let store = Keychain(Backend::Native);
+            let store = Keychain::open(Backend::Native).expect("Credential Manager");
             assert_eq!(store.name(), "Windows Credential Manager");
             let key = format!("ci-test:{}", std::process::id());
             let value = "x".repeat(1280);
@@ -434,6 +455,119 @@ mod keychain {
             assert!(e.contains("UTF-16"), "{e}");
             store.delete(&key).unwrap();
             assert_eq!(store.load(&key).unwrap(), None);
+        }
+    }
+}
+
+/// The Secret Service store (a Linux desktop: GNOME Keyring, KWallet), on secret-service 6.
+///
+/// An entry is an item with the attributes `service` = `prego` and `username` = the key, as keyring 3.6 and the
+/// keyring 4 store crate make them. The search uses only these two attributes, in all collections, so it also
+/// finds the items of earlier releases (they have `target` = `default` too). A write updates the matching item,
+/// or makes a new item in the default collection. Locked items and collections are unlocked first (the desktop
+/// can show an unlock prompt).
+#[cfg(all(feature = "session", target_os = "linux"))]
+mod secret_service_store {
+    use super::{SessionStore, SERVICE};
+    use secret_service::blocking::{Item, SecretService};
+    use secret_service::EncryptionType;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    pub struct SecretServiceStore(Mutex<SecretService<'static>>);
+
+    fn fail(e: secret_service::Error) -> String {
+        format!("Secret Service: {e}")
+    }
+
+    fn attributes(key: &str) -> HashMap<&str, &str> {
+        HashMap::from([("service", SERVICE), ("username", key)])
+    }
+
+    impl SecretServiceStore {
+        /// Connects to the Secret Service, if a read of a probe key works (a missing key is a working store).
+        pub fn open() -> Option<Self> {
+            let store =
+                SecretServiceStore(Mutex::new(SecretService::connect(EncryptionType::Dh).ok()?));
+            store.load("probe").ok().map(|_| store)
+        }
+
+        /// Runs `f` with the unlocked items of `key`.
+        fn with_items<T>(
+            &self,
+            key: &str,
+            f: impl FnOnce(&SecretService<'static>, Vec<&Item<'_>>) -> Result<T, String>,
+        ) -> Result<T, String> {
+            let ss = self
+                .0
+                .lock()
+                .map_err(|_| "Secret Service: lock poisoned".to_string())?;
+            let found = ss.search_items(attributes(key)).map_err(fail)?;
+            if !found.locked.is_empty() {
+                let locked: Vec<&Item<'_>> = found.locked.iter().collect();
+                ss.unlock_all(&locked).map_err(fail)?;
+            }
+            let items = found.unlocked.iter().chain(found.locked.iter()).collect();
+            f(&ss, items)
+        }
+    }
+
+    fn ambiguous(n: usize) -> String {
+        format!(
+            "Secret Service: {n} items match service `{SERVICE}` and this key. Delete the copies (prego logout), \
+             then log in again"
+        )
+    }
+
+    impl SessionStore for SecretServiceStore {
+        fn name(&self) -> &'static str {
+            "Secret Service"
+        }
+
+        fn load(&self, key: &str) -> Result<Option<String>, String> {
+            self.with_items(key, |_, items| match items.as_slice() {
+                [] => Ok(None),
+                [item] => {
+                    let secret = item.get_secret().map_err(fail)?;
+                    String::from_utf8(secret)
+                        .map(Some)
+                        .map_err(|_| "Secret Service: the value is not UTF-8".to_string())
+                }
+                more => Err(ambiguous(more.len())),
+            })
+        }
+
+        fn save(&self, key: &str, value: &str) -> Result<(), String> {
+            self.with_items(key, |ss, items| match items.as_slice() {
+                [] => {
+                    let collection = ss.get_default_collection().map_err(fail)?;
+                    collection.ensure_unlocked().map_err(fail)?;
+                    collection
+                        .create_item(
+                            &format!("{key}@{SERVICE}"),
+                            attributes(key),
+                            value.as_bytes(),
+                            true,
+                            "text/plain",
+                        )
+                        .map(|_| ())
+                        .map_err(fail)
+                }
+                [item] => item
+                    .set_secret(value.as_bytes(), "text/plain")
+                    .map_err(fail),
+                more => Err(ambiguous(more.len())),
+            })
+        }
+
+        /// Deletes all matching items, so that a logout also removes copies.
+        fn delete(&self, key: &str) -> Result<(), String> {
+            self.with_items(key, |_, items| {
+                for item in items {
+                    item.delete().map_err(fail)?;
+                }
+                Ok(())
+            })
         }
     }
 }

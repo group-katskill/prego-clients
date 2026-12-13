@@ -6,7 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+
+- `deny.toml`: the exceptions for RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372. `prego-auth` moved
+  from `keyring` 3.6 to the keyring 4 crates and its own Secret Service store on `secret-service` 6 (zbus 6.6), so
+  these advisories do not apply now.
+  `ignore` is empty, so no expiry date check is necessary.
+
 ### Added
+
+- CI step "Real session stores": the ignored `real_store_round_trip` test of `prego-auth` runs against GNOME Keyring
+  (Secret Service, in a private D-Bus session) and against the kernel keyring. Each run must name its store.
 
 - ADR-0068 advisory gate: CI job `cargo deny advisories` runs `cargo deny --locked check advisories` (cargo-deny
   0.22.3, SHA-256 checked) on each pull request and on `main`. `deny.toml`: every advisory of every severity fails,

@@ -19,7 +19,13 @@ spiffe = ["dep:spiffe", "dep:tokio"]
 # Small HTTP mock server for tests in this workspace. Not a public API.
 test-support = []
 # Device session storage for `prego login`: OS keychain and the Linux kernel keyring.
-session = ["dep:keyring"]
+session = [
+    "dep:keyring-core",
+    "dep:linux-keyutils-keyring-store",
+    "dep:secret-service",
+    "dep:apple-native-keyring-store",
+    "dep:windows-native-keyring-store",
+]
 
 [dependencies]
 base64 = "0.22"
@@ -30,12 +36,17 @@ webpki-root-certs = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 spiffe = { version = "0.19", default-features = false, features = ["workload-api-jwt"], optional = true }
 tokio = { version = "1", default-features = false, features = ["rt", "time"], optional = true }
+# The keyring 4 crates: keyring-core and one store crate for macOS, Windows and the kernel keyring. keyring 3.x
+# and the keyring 4 Secret Service store crate use zbus 4 or 5 (RUSTSEC-2026-0370, -0371 and -0372), so the
+# Secret Service store is in this crate, on secret-service 6 (zbus 6).
+keyring-core = { version = "1", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", default-features = false, features = ["linux-native", "async-secret-service", "tokio", "crypto-rust"], optional = true }
+linux-keyutils-keyring-store = { version = "1", optional = true }
+secret-service = { version = "6", default-features = false, features = ["rt-default", "crypto-rust"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", default-features = false, features = ["apple-native"], optional = true }
+apple-native-keyring-store = { version = "1", features = ["keychain"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3", default-features = false, features = ["windows-native"], optional = true }
+windows-native-keyring-store = { version = "1", optional = true }

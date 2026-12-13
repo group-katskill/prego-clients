@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- Session storage (feature `session`) does not use `keyring` 3.6 now. This removes zbus 4 and its
+  RUSTSEC-2026-0370, -0371 and -0372 (unmaintained crates).
+  - macOS Keychain, Windows Credential Manager and the Linux kernel keyring: the keyring 4 crates (`keyring-core`
+    1.1 with `apple-native-keyring-store`, `windows-native-keyring-store` and `linux-keyutils-keyring-store`).
+  - Secret Service: a store in this crate, on `secret-service` 6 (zbus 6). The keyring 4 Secret Service store crate
+    still uses zbus 5, which has the same advisories.
+  - The entry names do not change, so a login session saved by an earlier release is still found: macOS Keychain
+    (service `prego`), Windows Credential Manager (target `<key>.prego`, UTF-16), Secret Service (attributes
+    `service` and `username`) and the kernel keyring (`keyring-rs:<key>@prego`). The order on Linux does not
+    change: Secret Service first, then the kernel keyring.
+  - Secret Service: if two items match one key, a read is an error that tells you to log out (keyring 3 gave an
+    "ambiguous" error too). A delete (`prego logout`) now removes all matching items.
+
 ## [1.6.1] - 2026-12-06
 
 Version 1.6.1 (patch). No change in the library code.
