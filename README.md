@@ -187,6 +187,26 @@ sha256sum --ignore-missing -c SHA256SUMS
 `cosign verify-blob` must print `Verified OK`. A signature from any other workflow, repository or tag fails.
 Releases before 0.3.0 are not signed.
 
+#### SBOM
+
+Releases after 1.6.1 have a CycloneDX JSON SBOM (software bill of materials) for each crate and target:
+`prego-auth`, `cargo-credential-prego`, `docker-credential-prego` and `prego` for `x86_64-unknown-linux-musl`, and
+`cargo-credential-prego` for `x86_64-pc-windows-msvc`. The name is `<crate>-<target>.cdx.json`. Each SBOM lists all
+the crates in `Cargo.lock` that go into that crate on that target. `SHA256SUMS` lists the SBOMs, so the cosign check
+above also covers them. Download an SBOM with `SHA256SUMS` and its bundle, and verify it the same way:
+
+```sh
+curl -fsSLO "$base/prego-x86_64-unknown-linux-musl.cdx.json"
+cosign verify-blob SHA256SUMS \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "https://github.com/group-katskill/prego-clients/.github/workflows/release.yml@refs/tags/prego-clients-v$V" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+CI runs `cargo deny check advisories` on each pull request and on `main`. A RustSec advisory of any severity
+stops the merge (`deny.toml`).
+
 Releases up to 0.1.2 have the tag `cargo-credential-prego-vX.Y.Z` and hold only `cargo-credential-prego`.
 
 ### Windows

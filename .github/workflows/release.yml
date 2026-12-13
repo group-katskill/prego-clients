@@ -18,6 +18,8 @@ env:
   ZIG_VERSION: "0.13.0"
   ZIG_SHA256: d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea
   ZIGBUILD_VERSION: "0.22.1"
+  CYCLONEDX_VERSION: "0.5.10"
+  CYCLONEDX_SHA256: 528be9dd99ae522c3ee14fb881fd0cbf51767e8f12b74248f437e6a66b1a3c1b
 
 jobs:
   check-tag:
@@ -161,11 +163,44 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # ADR-0068: one CycloneDX JSON SBOM for each released crate and target, from Cargo.lock. Linux: prego-auth and
+      # the three binaries. Windows: cargo-credential-prego. SHA256SUMS lists the SBOMs, so the cosign signature
+      # covers them too.
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      - name: Install cargo-cyclonedx (checksum verified)
+        run: |
+          name=cargo-cyclonedx-x86_64-unknown-linux-musl
+          curl -sSfL -o "$RUNNER_TEMP/cyclonedx.tar.xz" \
+            "https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-${CYCLONEDX_VERSION}/${name}.tar.xz"
+          echo "${CYCLONEDX_SHA256}  $RUNNER_TEMP/cyclonedx.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/cyclonedx.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
+
+      - name: Make the SBOMs
+        run: |
+          sbom() {
+            target="$1"; shift
+            # cargo-cyclonedx writes <crate>/sbom-<target>.cdx.json for each workspace member.
+            cargo cyclonedx --format json --spec-version 1.5 --target "$target" --override-filename "sbom-${target}.cdx"
+            for crate in "$@"; do
+              f="${crate}-${target}.cdx.json"
+              cp "${crate}/sbom-${target}.cdx.json" "dist/${f}"
+              (cd dist && sha256sum "$f" > "$f.sha256")
+            done
+          }
+          sbom x86_64-unknown-linux-musl prego-auth cargo-credential-prego docker-credential-prego prego
+          sbom x86_64-pc-windows-msvc cargo-credential-prego
+
       - name: Add install.sh and SHA256SUMS
         run: |
           cp install.sh dist/
           cd dist
-          sha256sum install.sh ./*.tar.gz ./*.zip | sed 's| \./| |' > SHA256SUMS
+          shopt -s nullglob
+          sha256sum install.sh ./*.tar.gz ./*.zip ./*.cdx.json | sed 's| \./| |' > SHA256SUMS
           cat SHA256SUMS
 
       # SHA256SUMS lists every asset, so its signature covers all of them. The bundle holds the signature, the
@@ -201,7 +236,7 @@ jobs:
             "${extra[@]}" \
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
-            --notes "cargo-credential-prego, docker-credential-prego and prego for x86_64 Linux, and cargo-credential-prego for x86_64 Windows. See the CHANGELOG.md of each crate. Install: download install.sh and run it, or check each archive with its .sha256 file. SHA256SUMS is signed with cosign (keyless, GitHub OIDC): see Verify a release in the README."
+            --notes "cargo-credential-prego, docker-credential-prego and prego for x86_64 Linux, and cargo-credential-prego for x86_64 Windows. See the CHANGELOG.md of each crate. Install: download install.sh and run it, or check each archive with its .sha256 file. Each crate and target has a CycloneDX SBOM (<crate>-<target>.cdx.json). SHA256SUMS lists every asset and is signed with cosign (keyless, GitHub OIDC): see Verify a release in the README."
 
   # crates.io publish is not part of this workflow. It needs a separate go and the CARGO_REGISTRY_TOKEN
   # secret. Order when it comes: prego-auth first, then the three binaries.

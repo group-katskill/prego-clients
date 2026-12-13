@@ -15,8 +15,40 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_VERSION: "1.92.0"
+  CARGO_DENY_VERSION: "0.22.3"
+  CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
 
 jobs:
+  advisories:
+    # ADR-0068: every RustSec advisory of every severity fails this job. Exceptions go in deny.toml only, with the
+    # operator's approval.
+    name: cargo deny advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny (checksum verified)
+        run: |
+          name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -sSfL -o "$RUNNER_TEMP/deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  $RUNNER_TEMP/deny.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      - name: cargo deny check advisories
+        run: |
+          cargo-deny --version
+          cargo-deny --locked check advisories
+
   check:
     name: fmt, clippy, test
     runs-on: ubuntu-24.04

@@ -1,0 +1,25 @@
+# cargo-deny configuration (ADR-0068). CI runs `cargo deny --locked check advisories` on every pull request and on
+# main (.github/workflows/ci.yml). Only the advisories check is in use.
+
+[graph]
+# Check the dependencies of all features. There is no `targets` list, so cargo-deny checks the dependencies of all
+# targets (a Windows-only dependency too).
+all-features = true
+
+[advisories]
+version = 2
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# Every advisory of every severity fails the job: vulnerabilities, unsound code and notices fail by default, and
+# these settings make unmaintained crates and yanked versions fail too.
+unmaintained = "all"
+yanked = "deny"
+# Fix an advisory with a version bump. If no bump fixes it, an exception needs the operator's approval. Each entry
+# gives the reason, "approved by the operator YYYY-MM-DD" and an expiry of 90 days or less, for example:
+#   { id = "RUSTSEC-YYYY-NNNN", reason = "<why>; approved by the operator YYYY-MM-DD; expires YYYY-MM-DD" },
+# Remove the entry at its expiry date or before.
+ignore = [
+    # Remove these 3 entries when prego-auth moves to keyring 4.x (planned before 2027-03-13).
+    { id = "RUSTSEC-2026-0370", reason = "unmaintained notice for zvariant, zbus_names and zvariant_derive, via zbus 4.4, secret-service 4.0 and keyring 3.6.3; no 3.x fix; approved by the operator 2026-12-13; expires 2027-03-13" },
+    { id = "RUSTSEC-2026-0371", reason = "unmaintained notice for zvariant, zbus_names and zvariant_derive, via zbus 4.4, secret-service 4.0 and keyring 3.6.3; no 3.x fix; approved by the operator 2026-12-13; expires 2027-03-13" },
+    { id = "RUSTSEC-2026-0372", reason = "unmaintained notice for zvariant, zbus_names and zvariant_derive, via zbus 4.4, secret-service 4.0 and keyring 3.6.3; no 3.x fix; approved by the operator 2026-12-13; expires 2027-03-13" },
+]
