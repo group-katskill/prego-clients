@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ADR-0068 release SBOM: the release workflow makes a CycloneDX 1.5 JSON SBOM (cargo-cyclonedx 0.5.10, SHA-256
   checked) for each released crate and target, with a `.sha256` file. `SHA256SUMS` lists the SBOMs, so the cosign
   signature covers them. The `SHA256SUMS` step uses `nullglob` now. README and site: how to verify an SBOM.
+- `deny.toml`: exceptions for RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372 (unmaintained zvariant,
+  zbus_names and zvariant_derive, via zbus 4.4, secret-service 4.0 and keyring 3.6.3; no 3.x fix). Approved by the
+  operator 2026-12-13. They expire 2027-03-13; the move to keyring 4.x removes them.
 - `mcp/README.md`: the OAuth connect steps for the tenant admin MCP (MCP 1.3.0, registry 1.39.0): Claude (claude.ai
   and Claude Desktop), Claude Code and other MCP clients, the consent page, the connection rules and limits, and the
   OAuth facts for app builders. A note says that OAuth app connections are not open yet on the Prego service.
