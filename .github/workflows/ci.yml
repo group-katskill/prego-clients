@@ -88,6 +88,19 @@ jobs:
         env:
           PREGO_TEST_NPM: "1"
 
+      # The real session stores of Linux: a write, read and delete in the Secret Service (GNOME Keyring in a
+      # private D-Bus session, unlocked with a throwaway password) and in the kernel keyring. Each run must name
+      # the store it used.
+      - name: Real session stores (Secret Service, kernel keyring)
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus > /dev/null
+          test_cmd='cargo test --locked -q -p prego-auth --lib -- --ignored real_store --nocapture'
+          dbus-run-session -- sh -c "echo -n ci-only | gnome-keyring-daemon --unlock --components=secrets > /dev/null; $test_cmd" \
+            2>&1 | tee "$RUNNER_TEMP/ss.log"
+          grep -q "store: Secret Service" "$RUNNER_TEMP/ss.log"
+          env -u DBUS_SESSION_BUS_ADDRESS sh -c "$test_cmd" 2>&1 | tee "$RUNNER_TEMP/kernel.log"
+          grep -q "store: kernel keyring" "$RUNNER_TEMP/kernel.log"
+
   # The macOS job is off while releases are x86_64 only (the operator, 2026-11-25); it comes back after 2.0.
 
   windows:
