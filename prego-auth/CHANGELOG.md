@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-14
+
+Version 1.6.2 (patch): session storage on the keyring 4 crates (see Changed).
+
 ### Changed
 
 - Session storage (feature `session`) does not use `keyring` 3.6 now. This removes zbus 4 and its

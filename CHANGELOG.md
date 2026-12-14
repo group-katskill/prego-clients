@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-14
+
+Version 1.6.2 (patch): the ADR-0068 advisory gate and release SBOMs, and the `prego-auth` session store on the
+keyring 4 crates. crates.io stays at 1.6.0.
+
 ### Removed
 
 - `deny.toml`: the exceptions for RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372. `prego-auth` moved
@@ -36,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Release 1.6.2: the crate versions and `Cargo.lock` move to 1.6.2. README, site and consumer quickstart name 1.6.2
+  for the release download, the signature check and the first release with SBOMs.
 - `mcp/tools.json`: the tenant admin MCP 1.3.0 catalog (registry 1.39.0), 82 tools (was 1.1.0, 28 tools). The file
   is a copy of the registry's generated `mcp/tools.json` (`mcp:catalog --check` passes on monorepo main 55818dc).
   New: the phase 2 tools, the field `people_only` on every tool, and more `delete_impact_get` collections.
