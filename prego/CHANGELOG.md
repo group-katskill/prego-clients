@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-14
+
+Version 1.6.2 (patch) with `prego-auth` 1.6.2 (session storage on the keyring 4 crates). No change in the `prego`
+code.
+
 ## [1.6.1] - 2026-12-06
 
 Version 1.6.1 (patch). No change in `prego`.

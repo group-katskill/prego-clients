@@ -133,7 +133,7 @@ SHA-256 sum of the download and never uses `sudo`:
 
 ```sh
 curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-sh install.sh                    # or: sh install.sh --version 1.6.1 --dir /usr/local/bin
+sh install.sh                    # or: sh install.sh --version 1.6.2 --dir /usr/local/bin
 ```
 
 Or from [crates.io](https://crates.io/crates/prego) with Cargo (all five crates are there at 1.6.0, with the alias
@@ -173,7 +173,7 @@ and the signature is in the public Sigstore transparency log. `SHA256SUMS.sigsto
 Check the signature, then the sums (cosign 3.0 or later):
 
 ```sh
-V=1.6.1
+V=1.6.2
 base=https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v$V
 curl -fsSLO "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json" \
   -O "$base/prego-clients-x86_64-unknown-linux-musl.tar.gz"
@@ -189,7 +189,7 @@ Releases before 0.3.0 are not signed.
 
 #### SBOM
 
-Releases after 1.6.1 have a CycloneDX JSON SBOM (software bill of materials) for each crate and target:
+Releases from 1.6.2 have a CycloneDX JSON SBOM (software bill of materials) for each crate and target:
 `prego-auth`, `cargo-credential-prego`, `docker-credential-prego` and `prego` for `x86_64-unknown-linux-musl`, and
 `cargo-credential-prego` for `x86_64-pc-windows-msvc`. The name is `<crate>-<target>.cdx.json`. Each SBOM lists all
 the crates in `Cargo.lock` that go into that crate on that target. `SHA256SUMS` lists the SBOMs, so the cosign check
