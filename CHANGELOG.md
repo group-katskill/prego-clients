@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Site, Guides: quickstart cards for Python, Context, SQLite snapshots, API specs and Build artifacts. The cards now
+  follow the type order of the "Supported artifact types" table. The README, `artifact-types/README.md` and the site
+  type table and menu already listed all the types (Build artifacts from 1.5.0) in the same order.
+
 ## [1.6.2] - 2026-12-14
 
 Version 1.6.2 (patch): the ADR-0068 advisory gate and release SBOMs, and the `prego-auth` session store on the

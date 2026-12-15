@@ -647,6 +647,10 @@ model = PeftModel.from_pretrained(base, "./adapters/support-bot")</code></pre>
               <p>From 0.6.0: private scoped npm packages for npm, pnpm, Yarn and Bun. <code>prego setup npm</code> writes no token; trusted publishing from GitLab CI and GitHub Actions; dependency confusion.</p>
             </li>
             <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/python/quickstart.md">Python quickstart</a></h3>
+              <p>From 0.9.0: a private Python index for uv, pip and Poetry, <code>prego setup python</code> and <code>prego python publish</code>, the keyring helper and CI.</p>
+            </li>
+            <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/release-variables/quickstart.md">Release Variables</a></h3>
               <p>From 0.8.0: <code>prego env</code> pulls and pushes plain release settings, pins them with <code>--expect</code>, and keeps history and rollback. Not for secrets.</p>
             </li>
@@ -659,12 +663,28 @@ model = PeftModel.from_pretrained(base, "./adapters/support-bot")</code></pre>
               <p>From 0.10.0, Publisher plan: <code>prego adapter push</code> and <code>get</code> for LoRA adapters as checked safetensors, and loading with peft and vLLM.</p>
             </li>
             <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/context/quickstart.md">Context</a></h3>
+              <p>From 1.1.0: <code>prego context</code> saves and restores agent context (memory, notes, plans, transcripts) as checkpoints. Pin the hash with <code>--expect</code>.</p>
+            </li>
+            <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/sqlite-snapshots/quickstart.md">SQLite snapshots</a></h3>
+              <p>From 1.2.0: <code>prego sqlite</code> saves a checked SQLite snapshot and restores it on many machines. For sharing, not for backup.</p>
+            </li>
+            <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/keys/quickstart.md">Keys and Certificates</a></h3>
               <p>From 1.3.0: <code>prego keys</code> for public keys and certificates (SSH, OpenPGP, JWK, PEM, X.509), with fingerprints, versions and revoke. No private keys.</p>
             </li>
             <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/a2a/quickstart.md">A2A Agent Cards</a></h3>
               <p>From 1.3.0: <code>prego a2a</code> signs, pushes and verifies A2A 1.0 card sets. <code>prego a2a upgrade</code> converts 0.3 cards offline, with no account.</p>
+            </li>
+            <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/apispec/quickstart.md">API specs (OpenAPI, GraphQL)</a></h3>
+              <p>From 1.4.0: <code>prego apispec</code> pushes versioned OpenAPI documents and GraphQL schemas, with a hash, a stable URL and an informational diff.</p>
+            </li>
+            <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/build/quickstart.md">Build artifacts</a></h3>
+              <p>From 1.5.0: <code>prego build</code> pushes CI build output with a publish attestation, finds it by commit, run or label, and promotes a release.</p>
             </li>
             <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types">All artifact types</a></h3>
