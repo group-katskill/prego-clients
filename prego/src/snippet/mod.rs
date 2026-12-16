@@ -286,6 +286,18 @@ impl Api {
         content_type: Option<&str>,
         body: Body<'_>,
     ) -> Result<FullResponse, String> {
+        self.send_with_read_timeout(method, path, content_type, body, None)
+    }
+
+    /// Like [`Api::send`], with a read timeout for this request if `read` is given.
+    pub(crate) fn send_with_read_timeout(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: Option<&str>,
+        body: Body<'_>,
+        read: Option<std::time::Duration>,
+    ) -> Result<FullResponse, String> {
         let url = self.url(path);
         let mut headers = vec![
             ("Authorization", self.c.auth.as_str()),
@@ -296,7 +308,7 @@ impl Api {
         }
         self.c
             .http
-            .send(method, &url, &headers, body)
+            .send_with_read_timeout(method, &url, &headers, body, read)
             .map_err(|e| format!("prego: {url}: {e}"))
     }
 

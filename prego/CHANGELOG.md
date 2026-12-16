@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `prego oci push` and `prego adapter push`: the final `PUT` of a blob waits up to max(120 s, 60 s + 40 s per GiB)
+  for the answer (it was 120 s). The registry checks the sha256 of the whole blob in that request, so a 5 GiB blob
+  answered after about 135 s and the push failed. While the registry answers `503` with `Retry-After` (the blob is
+  still being checked), another `5xx` or a network error, prego sends the close again after `Retry-After` until that
+  time has passed (it was 3 tries), then checks if the repository has the blob.
+- `prego build push`: the last part of each file waits up to the same time for the answer, because the registry
+  checks the sha256 of the whole file before it answers.
+
 ## [1.6.2] - 2026-12-14
 
 Version 1.6.2 (patch) with `prego-auth` 1.6.2 (session storage on the keyring 4 crates). No change in the `prego`

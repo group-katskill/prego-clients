@@ -3,7 +3,7 @@
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use prego_auth::http::Body;
+use prego_auth::http::{close_read_timeout, Body};
 use prego_auth::Env;
 use serde_json::{json, Value};
 
@@ -289,7 +289,9 @@ fn send_files(
             ));
         }
         let mut buf = Vec::new();
-        for (n, (offset, len)) in parts(f.size, part).into_iter().enumerate() {
+        let plan = parts(f.size, part);
+        let last = plan.len();
+        for (n, (offset, len)) in plan.into_iter().enumerate() {
             if len == 0 {
                 continue;
             }
@@ -310,11 +312,15 @@ fn send_files(
                 seg(&index),
                 n + 1
             );
-            let res = api.send(
+            // After the last part of a file, Prego reads the whole file back and checks its sha256 before it
+            // answers (about 27 s per GiB), so that part may take longer than the 120 s of a transfer read.
+            let read = (n + 1 == last).then(|| close_read_timeout(f.size));
+            let res = api.send_with_read_timeout(
                 "PUT",
                 &path,
                 Some("application/octet-stream"),
                 Body::Bytes(&buf),
+                read,
             )?;
             if res.status != 200 {
                 let what = format!("{} part {}", f.name, n + 1);

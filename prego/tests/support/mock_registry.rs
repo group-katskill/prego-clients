@@ -7,11 +7,12 @@
 
 #![allow(dead_code)]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -49,6 +50,20 @@ struct Session {
     short_seen: bool,
 }
 
+/// A fault for the next final `PUT` (the close) of any upload, as the Prego registry can answer while it
+/// checks the sha256 of a large blob.
+#[derive(Debug, Clone)]
+pub struct CloseFault {
+    /// Wait this long before the answer.
+    pub delay_ms: u64,
+    /// The status of the answer.
+    pub status: u16,
+    /// A `Retry-After` header, in seconds.
+    pub retry_after: Option<u64>,
+    /// Store the blob first (the check goes on after the answer is lost).
+    pub store: bool,
+}
+
 /// A fixed answer: status, headers, body.
 pub type Canned = (u16, Vec<(String, String)>, Vec<u8>);
 
@@ -75,6 +90,8 @@ pub struct State {
     // Faults.
     /// PATCH numbers (1-based, over all uploads) that store the bytes but answer 500.
     pub patch_500_after_store: HashSet<usize>,
+    /// Faults for the next closes, in order.
+    pub close_faults: VecDeque<CloseFault>,
     /// PATCH numbers that answer 416 without storing.
     pub patch_416: HashSet<usize>,
     /// Request numbers (1-based, `/v2/` only, with a token) that answer 401 and forget all tokens.
@@ -164,6 +181,7 @@ struct Res {
     status: u16,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
+    delay: Duration,
 }
 
 impl Res {
@@ -172,6 +190,7 @@ impl Res {
             status,
             headers: Vec::new(),
             body: Vec::new(),
+            delay: Duration::ZERO,
         }
     }
     fn h(mut self, n: &str, v: impl Into<String>) -> Self {
@@ -205,6 +224,8 @@ fn serve(stream: TcpStream, port: u16, st: &Mutex<State>) {
             s.requests.push(seen);
             handle(&mut s, port, &req)
         };
+        // Outside the lock, so other connections go on.
+        thread::sleep(res.delay);
         let stream = reader.get_mut();
         let mut head = format!("HTTP/1.1 {} Mock\r\n", res.status);
         let has_len = res.headers.iter().any(|(n, _)| n == "Content-Length");
@@ -300,6 +321,7 @@ fn handle(s: &mut State, port: u16, req: &Req) -> Res {
             status: *status,
             headers: headers.clone(),
             body: body.clone(),
+            delay: Duration::ZERO,
         };
     }
     if req.path.starts_with(REALM_PREFIX) {
@@ -528,23 +550,47 @@ fn upload(s: &mut State, name: &str, id: u64, req: &Req) -> Res {
             Res::new(204)
         }
         "PUT" => {
-            let Some(mut sess) = s.sessions.remove(&id) else {
-                return Res::err(404, "BLOB_UPLOAD_UNKNOWN", "no session");
-            };
-            sess.data.extend_from_slice(&req.body);
-            let Some(d) = req.query.get("digest") else {
-                return Res::err(400, "DIGEST_INVALID", "no digest");
-            };
-            if sha256(&sess.data) != *d {
-                return Res::err(400, "DIGEST_INVALID", "digest mismatch");
+            if let Some(f) = s.close_faults.pop_front() {
+                if f.store {
+                    let _ = close(s, name, id, req);
+                }
+                let mut r = Res::err(f.status, "UNKNOWN", "injected");
+                if let Some(ra) = f.retry_after {
+                    r = r.h("Retry-After", ra.to_string());
+                }
+                r.delay = Duration::from_millis(f.delay_ms);
+                return r;
             }
-            s.blobs.insert((sess.name, d.clone()), sess.data);
-            Res::new(201)
-                .h("Location", format!("/v2/{name}/blobs/{d}"))
-                .h("Docker-Content-Digest", d.clone())
+            close(s, name, id, req)
         }
         _ => Res::new(405),
     }
+}
+
+/// The final `PUT ?digest=`. A repeated close after the blob was stored answers `201`, as the Prego registry
+/// does.
+fn close(s: &mut State, name: &str, id: u64, req: &Req) -> Res {
+    let Some(mut sess) = s.sessions.remove(&id) else {
+        if let Some(d) = req.query.get("digest") {
+            if s.blobs.contains_key(&(name.to_string(), d.clone())) {
+                return Res::new(201)
+                    .h("Location", format!("/v2/{name}/blobs/{d}"))
+                    .h("Docker-Content-Digest", d.clone());
+            }
+        }
+        return Res::err(404, "BLOB_UPLOAD_UNKNOWN", "no session");
+    };
+    sess.data.extend_from_slice(&req.body);
+    let Some(d) = req.query.get("digest") else {
+        return Res::err(400, "DIGEST_INVALID", "no digest");
+    };
+    if sha256(&sess.data) != *d {
+        return Res::err(400, "DIGEST_INVALID", "digest mismatch");
+    }
+    s.blobs.insert((sess.name, d.clone()), sess.data);
+    Res::new(201)
+        .h("Location", format!("/v2/{name}/blobs/{d}"))
+        .h("Docker-Content-Digest", d.clone())
 }
 
 fn put_manifest(s: &mut State, name: &str, reference: &str, req: &Req) -> Res {

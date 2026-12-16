@@ -15,6 +15,20 @@ const MAX_BODY: u64 = 64 * 1024;
 /// Timeout for one socket read or write of a transfer client ([`Http::for_transfers`]).
 pub const TRANSFER_IO_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// The read timeout of the request that closes an upload of `size` bytes: max(120 s, 60 s + 40 s per GiB).
+///
+/// The server reads the whole upload back and checks its sha256 before it answers (about 27 s of wall time per
+/// GiB), so a 5 GiB close can answer after more than [`TRANSFER_IO_TIMEOUT`]. The server counts a close as dead
+/// after the same time.
+pub fn close_read_timeout(size: u64) -> Duration {
+    const GIB: u128 = 1 << 30;
+    let extra_ms = (u128::from(size) * 40_000).div_ceil(GIB);
+    let ms = u64::try_from(extra_ms)
+        .unwrap_or(u64::MAX)
+        .saturating_add(60_000);
+    Duration::from_millis(ms).max(TRANSFER_IO_TIMEOUT)
+}
+
 /// A request body for [`Http::send`].
 pub enum Body<'a> {
     /// No body.
@@ -198,6 +212,20 @@ impl Http {
         headers: &[(&str, &str)],
         body: Body<'_>,
     ) -> Result<FullResponse, String> {
+        self.send_with_read_timeout(method, url, headers, body, None)
+    }
+
+    /// Like [`Http::send`]. With `read`, each socket read of this request may take up to `read` (for example
+    /// [`close_read_timeout`] for the request that closes a large upload). Other requests keep the timeout
+    /// of the client.
+    pub fn send_with_read_timeout(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Body<'_>,
+        read: Option<Duration>,
+    ) -> Result<FullResponse, String> {
         let mut builder = ureq::http::Request::builder().method(method).uri(url);
         for (n, v) in headers {
             builder = builder.header(*n, *v);
@@ -210,21 +238,21 @@ impl Http {
                     builder
                 };
                 let req = builder.body(()).map_err(|e| e.to_string())?;
-                self.agent.run(req)
+                self.run(req, read)
             }
             Body::Bytes(b) => {
                 let req = builder
                     .header("Content-Length", b.len().to_string())
                     .body(b)
                     .map_err(|e| e.to_string())?;
-                self.agent.run(req)
+                self.run(req, read)
             }
             Body::Reader(r, len) => {
                 let req = builder
                     .header("Content-Length", len.to_string())
                     .body(ureq::SendBody::from_reader(r))
                     .map_err(|e| e.to_string())?;
-                self.agent.run(req)
+                self.run(req, read)
             }
         };
         let mut res = res.map_err(|e| e.to_string())?;
@@ -257,6 +285,25 @@ impl Http {
 }
 
 impl Http {
+    /// Runs a request, with a per-request read timeout if `read` is given.
+    fn run<S: ureq::AsSendBody>(
+        &self,
+        req: ureq::http::Request<S>,
+        read: Option<Duration>,
+    ) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+        match read {
+            Some(d) => {
+                let req = self
+                    .agent
+                    .configure_request(req)
+                    .timeout_per_read(Some(d))
+                    .build();
+                self.agent.run(req)
+            }
+            None => self.agent.run(req),
+        }
+    }
+
     /// Sends a `GET` with the given headers. A `200` body is streamed into `out`, at most `max` bytes, and
     /// the number of bytes is returned; the `body` of the response is then empty. For any other status the
     /// body is read as text (at most 64 KiB) and `out` gets nothing. Redirects are not followed.
@@ -402,5 +449,60 @@ mod tests {
         assert!(load_pem_bundle(&empty)
             .unwrap_err()
             .contains("no PEM certificate"));
+    }
+
+    #[test]
+    fn close_read_timeouts() {
+        const GIB: u64 = 1 << 30;
+        assert_eq!(close_read_timeout(0), TRANSFER_IO_TIMEOUT);
+        assert_eq!(close_read_timeout(GIB), TRANSFER_IO_TIMEOUT);
+        // 60 s + 40 s per GiB is more than 120 s from 1.5 GiB.
+        assert_eq!(close_read_timeout(2 * GIB), Duration::from_secs(140));
+        assert_eq!(close_read_timeout(5 * GIB), Duration::from_secs(260));
+        assert_eq!(close_read_timeout(10 * GIB), Duration::from_secs(460));
+        // No overflow: 2^34 GiB is about 6.9e11 s.
+        assert!(close_read_timeout(u64::MAX) > Duration::from_secs(1 << 39));
+    }
+
+    /// A server that answers each request after `delay`.
+    fn slow_server(delay: Duration) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { return };
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream);
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).is_ok_and(|n| n > 0) && line != "\r\n" {
+                        line.clear();
+                    }
+                    std::thread::sleep(delay);
+                    let _ = reader
+                        .get_mut()
+                        .write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n");
+                });
+            }
+        });
+        format!("http://127.0.0.1:{port}/close")
+    }
+
+    #[test]
+    fn per_request_read_timeout() {
+        let url = slow_server(Duration::from_millis(1500));
+        let http = Http::for_transfers("test", None).unwrap();
+        let short = http.send_with_read_timeout(
+            "PUT",
+            &url,
+            &[],
+            Body::Empty,
+            Some(Duration::from_millis(300)),
+        );
+        assert!(short.is_err(), "{short:?}");
+        let long = http
+            .send_with_read_timeout("PUT", &url, &[], Body::Empty, Some(Duration::from_secs(20)))
+            .unwrap();
+        assert_eq!(long.status, 201);
     }
 }

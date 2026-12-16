@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use serde_json::{json, Value};
-use support::mock_registry::{sha256, MockRegistry};
+use support::mock_registry::{sha256, CloseFault, MockRegistry};
 
 const BIN: &str = env!("CARGO_BIN_EXE_prego");
 const API_KEY: &str = "prk_test_secret_value";
@@ -360,6 +360,69 @@ fn resumes_after_a_lost_response_and_a_416() {
         .filter(|q| q.method == "GET" && q.target.contains("/blobs/uploads/"))
         .count();
     assert_eq!(status_gets, 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The number of final `PUT ?digest=` requests.
+fn closes(reg: &MockRegistry) -> usize {
+    reg.requests()
+        .iter()
+        .filter(|q| q.method == "PUT" && q.target.contains("digest="))
+        .count()
+}
+
+fn fault(delay_ms: u64, status: u16, retry_after: Option<u64>, store: bool) -> CloseFault {
+    CloseFault {
+        delay_ms,
+        status,
+        retry_after,
+        store,
+    }
+}
+
+#[test]
+fn a_slow_close_then_503_retry_after_then_201() {
+    let reg = registry();
+    reg.with(|s| {
+        // The first close is slow and its answer is lost (the check goes on and stores the blob). The repeated
+        // close is told that the blob is still being checked, twice. The next close finds the stored blob.
+        s.close_faults.push_back(fault(1500, 504, None, true));
+        s.close_faults.push_back(fault(0, 503, Some(1), false));
+        s.close_faults.push_back(fault(0, 503, Some(1), false));
+    });
+    let dir = temp_dir("slow-close");
+    let input = dir.join("img");
+    std::fs::create_dir_all(&input).unwrap();
+    let img = image(&[2 * MIB], 12);
+    oci_layout(&input, &img);
+
+    let r = push(&reg, &input, "v1", &[]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert_pushed(&reg, &img, "v1");
+    // Two blobs (config and layer) and three more tries of the first close: four tries, more than before.
+    assert_eq!(closes(&reg), 2 + 3);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_close_that_ends_without_the_blob_fails() {
+    let reg = registry();
+    reg.with(|s| {
+        // The first answer is lost and nothing is stored; the repeated close says the check ended with no blob.
+        s.close_faults.push_back(fault(0, 504, None, false));
+        s.close_faults.push_back(fault(0, 404, None, false));
+    });
+    let dir = temp_dir("lost-close");
+    let input = dir.join("img");
+    std::fs::create_dir_all(&input).unwrap();
+    let img = image(&[MIB], 13);
+    oci_layout(&input, &img);
+
+    let r = push(&reg, &input, "v1", &[]);
+    assert_ne!(r.code, 0);
+    assert!(r.stderr.contains("finish blob"), "{}", r.stderr);
+    assert!(r.stderr.contains("HTTP 404"), "{}", r.stderr);
+    assert_eq!(closes(&reg), 2);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

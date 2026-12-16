@@ -3,9 +3,9 @@
 
 use std::fs::File;
 use std::io::{Seek, Write};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use prego_auth::http::{Body, FullResponse, Http};
+use prego_auth::http::{close_read_timeout, Body, FullResponse, Http};
 use prego_auth::oci::{check_challenge_realm, RealmTokens};
 use prego_auth::{Config, SubjectToken};
 use serde_json::Value;
@@ -288,16 +288,60 @@ impl<'a> Registry<'a> {
         }
         let sep = if location.contains('?') { '&' } else { '?' };
         let url = format!("{location}{sep}digest={}", blob.digest);
-        let res = self.call("PUT", &url, &[], &Payload::Empty, true)?;
+        let res = self.close(&url, blob.size);
         // A retried PUT can fail after the first one was stored. Then the repository has the blob.
-        if res.status != 201 && !self.has_blob(&blob.digest)? {
-            return Err(registry_error(
-                &format!("finish blob {}", blob.digest),
-                &res,
-                res.status,
-            ));
+        match res {
+            Ok(r) if r.status == 201 => {}
+            Ok(r) => {
+                if !self.has_blob(&blob.digest)? {
+                    return Err(registry_error(
+                        &format!("finish blob {}", blob.digest),
+                        &r,
+                        r.status,
+                    ));
+                }
+            }
+            Err(e) => {
+                if !self.has_blob(&blob.digest)? {
+                    return Err(e);
+                }
+            }
         }
         Ok(Upload::Done(blob.size.div_ceil(part).max(1), part))
+    }
+
+    /// The final `PUT ?digest=` of a blob of `size` bytes. The registry checks the sha256 of the whole blob
+    /// before it answers, so each try may take up to [`close_read_timeout`]. While the registry answers `503`
+    /// (with `Retry-After`: the blob is still being checked), another `5xx` or a network error, the close is
+    /// sent again until that time has passed since the first try.
+    fn close(&mut self, url: &str, size: u64) -> Result<FullResponse, String> {
+        let read = close_read_timeout(size);
+        let started = Instant::now();
+        let mut slept = Duration::ZERO;
+        let mut tries = 0usize;
+        loop {
+            let res = self.call_with("PUT", url, false, &mut |reg, token| {
+                reg.send_once_with(url, token, read)
+            });
+            tries += 1;
+            // The time used so far. A test `sleep` does not sleep, so its waits count too.
+            let used = started.elapsed().max(slept);
+            match close_next(res.as_ref().map(|r| r.status), used, read, tries) {
+                CloseNext::Stop => {
+                    return res.map_err(|e| format!("{e} (finish blob, {tries} tries)"))
+                }
+                CloseNext::Wait(retry) => {
+                    let wait = match &res {
+                        Ok(r) if r.status == 503 && r.header("retry-after").is_some() => {
+                            retry_after(r)
+                        }
+                        _ => retry,
+                    };
+                    (self.sleep)(wait);
+                    slept += wait;
+                }
+            }
+        }
     }
 
     /// `GET` upload status: the new location and the number of bytes the registry has.
@@ -510,6 +554,23 @@ impl<'a> Registry<'a> {
         }
     }
 
+    /// An empty `PUT` with the registry token and a read timeout of `read`.
+    fn send_once_with(
+        &self,
+        url: &str,
+        token: Option<&prego_auth::Secret>,
+        read: Duration,
+    ) -> Result<FullResponse, String> {
+        let auth = token.map(|t| format!("Bearer {}", t.expose()));
+        let mut h: Vec<(&str, &str)> = Vec::new();
+        if let Some(a) = &auth {
+            h.push(("Authorization", a));
+        }
+        h.push(("Accept", "application/json"));
+        self.http
+            .send_with_read_timeout("PUT", url, &h, Body::Empty, Some(read))
+    }
+
     fn send_once(
         &self,
         method: &str,
@@ -537,6 +598,39 @@ impl<'a> Registry<'a> {
                 self.http.send(method, url, &h, Body::Reader(&mut r, *len))
             }
         }
+    }
+}
+
+/// What to do after one try of the close of a blob.
+#[derive(Debug, PartialEq, Eq)]
+enum CloseNext {
+    /// Use this answer (or error).
+    Stop,
+    /// Wait (the `Retry-After` of a `503` if given, else this time) and send the close again.
+    Wait(Duration),
+}
+
+/// The close retry rule. `Ok(status)` or an error of try number `tries` (from 1), after `used` of the `budget`.
+/// `503`, another `5xx` and a network error are tried again while there is time left in the budget, and at least
+/// as often as before (the three waits of [`RETRY_DELAYS`]).
+fn close_next(
+    res: Result<u16, &String>,
+    used: Duration,
+    budget: Duration,
+    tries: usize,
+) -> CloseNext {
+    let again = match res {
+        Ok(s) => s >= 500,
+        Err(_) => true,
+    };
+    if !again {
+        return CloseNext::Stop;
+    }
+    let wait = RETRY_DELAYS[(tries - 1).min(RETRY_DELAYS.len() - 1)];
+    if used + wait < budget || tries <= RETRY_DELAYS.len() {
+        CloseNext::Wait(wait)
+    } else {
+        CloseNext::Stop
     }
 }
 
@@ -774,6 +868,37 @@ impl Write for HashingFile<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_retry_rule() {
+        let s = Duration::from_secs;
+        let budget = s(120);
+        let err = "timed out".to_string();
+        assert_eq!(close_next(Ok(201), s(0), budget, 1), CloseNext::Stop);
+        assert_eq!(close_next(Ok(404), s(0), budget, 1), CloseNext::Stop);
+        assert_eq!(close_next(Ok(400), s(0), budget, 1), CloseNext::Stop);
+        assert_eq!(close_next(Ok(503), s(0), budget, 1), CloseNext::Wait(s(1)));
+        assert_eq!(
+            close_next(Ok(524), s(100), budget, 2),
+            CloseNext::Wait(s(4))
+        );
+        assert_eq!(
+            close_next(Err(&err), s(0), budget, 1),
+            CloseNext::Wait(s(1))
+        );
+        // More than the three old tries while there is time left.
+        assert_eq!(
+            close_next(Ok(503), s(60), budget, 9),
+            CloseNext::Wait(s(15))
+        );
+        // After the budget: stop, but never before the three old tries.
+        assert_eq!(close_next(Ok(503), s(110), budget, 9), CloseNext::Stop);
+        assert_eq!(close_next(Err(&err), s(130), budget, 4), CloseNext::Stop);
+        assert_eq!(
+            close_next(Err(&err), s(130), budget, 3),
+            CloseNext::Wait(s(15))
+        );
+    }
 
     #[test]
     fn a_403_with_a_message_has_no_hint() {
