@@ -127,6 +127,10 @@ pub enum Command {
     Build(Box<crate::build::commands::BuildCommand>),
     /// `prego apispec ...`.
     Apispec(Box<crate::apispec::ApispecCommand>),
+    /// `prego sbom ...`.
+    Sbom(Box<crate::sbom::SbomCommand>),
+    /// `prego vuln ...`.
+    Vuln(Box<crate::sbom::vuln::VulnCommand>),
     /// `prego verify <type>:<ref>[@<version>]`.
     Verify(Box<crate::verify::VerifyCommand>),
 }
@@ -138,7 +142,7 @@ const GLOBAL: [&str; 5] = [
     "--audience",
     "--source",
 ];
-const WITH_VALUE: [&str; 56] = [
+const WITH_VALUE: [&str; 62] = [
     "--scope",
     "--resource",
     "--namespace",
@@ -195,9 +199,15 @@ const WITH_VALUE: [&str; 56] = [
     "--sha",
     "--keys",
     "--kind",
+    "--subject",
+    "--purl",
+    "--name",
+    "--severity",
+    "--scan",
+    "--vex-status",
 ];
 /// Options without a value.
-const FLAGS: [&str; 22] = [
+const FLAGS: [&str; 24] = [
     "--admin",
     "--write",
     "--print",
@@ -220,6 +230,8 @@ const FLAGS: [&str; 22] = [
     "--no-verify",
     "--hosted-runner",
     "--no-content",
+    "--components",
+    "--original",
 ];
 
 /// Parses the arguments after the program name.
@@ -570,6 +582,8 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         ["apispec", ..] => {
             return Err("usage: prego apispec push <file> <ref>@<version> | get <ref>[@<version>] | diff <ref>@<a> <ref>@<b>".into())
         }
+        ["sbom", rest @ ..] => Command::Sbom(Box::new(parse_sbom(rest, &opts, &flag, &allow)?)),
+        ["vuln", rest @ ..] => Command::Vuln(Box::new(parse_vuln(rest, &opts, &flag, &allow)?)),
         ["verify", r] => {
             allow(
                 &["--repository", "--ref", "--sha", "--level", "--keys", "--kind", "--registry"],
@@ -600,6 +614,151 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         other => return Err(format!("unknown command `{}`", other.join(" "))),
     };
     Ok(Parsed::Run { globals, command })
+}
+
+/// `prego sbom <subcommand>` (ADR-0071).
+fn parse_sbom(
+    words: &[&str],
+    opts: &[(&str, String)],
+    flag: &dyn Fn(&str) -> bool,
+    allow: &Allow<'_>,
+) -> Result<crate::sbom::SbomCommand, String> {
+    use crate::sbom::SbomCommand;
+    let o = Opt { opts };
+    let usage = "usage: prego sbom push <file> <ref>@<version> --subject <subject> | list <tenant>[/<namespace>] | \
+                 list <tenant>/<namespace>/<name> | list <tenant> --subject <subject> | get <ref>[@<version>] | \
+                 pull <ref>[@<version>] | search <tenant> --purl <purl>|--name <name> (see prego --help)";
+    Ok(match words {
+        ["push", file, r] => {
+            allow(&["--subject"], &[])?;
+            SbomCommand::Push {
+                file: file.to_string(),
+                reference: r.to_string(),
+                subject: o
+                    .one("--subject")?
+                    .ok_or("prego sbom push: give --subject <type>:<namespace>/<name>@<version> or sha256:<hex>")?,
+            }
+        }
+        ["list", scope] => {
+            allow(&["--subject"], &["--json"])?;
+            SbomCommand::List {
+                scope: scope.to_string(),
+                subject: o.one("--subject")?,
+                json: flag("--json"),
+            }
+        }
+        ["get", r] => {
+            allow(&["--purl", "--name"], &["--components", "--json"])?;
+            SbomCommand::Get {
+                reference: r.to_string(),
+                components: flag("--components"),
+                purl: o.one("--purl")?,
+                q: o.one("--name")?,
+                json: flag("--json"),
+            }
+        }
+        ["pull", r] => {
+            allow(&["--out"], &[])?;
+            SbomCommand::Pull {
+                reference: r.to_string(),
+                out: o.one("--out")?,
+            }
+        }
+        ["search", tenant] => {
+            allow(&["--purl", "--name"], &["--json"])?;
+            let (purl, name) = (o.one("--purl")?, o.one("--name")?);
+            if purl.is_some() == name.is_some() {
+                return Err(
+                    "prego sbom search: give --purl <purl> or --name <name>, one of them".into(),
+                );
+            }
+            SbomCommand::Search {
+                tenant: tenant.to_string(),
+                purl,
+                name,
+                json: flag("--json"),
+            }
+        }
+        _ => return Err(usage.into()),
+    })
+}
+
+/// `prego vuln <subcommand>` (ADR-0071 section 4).
+fn parse_vuln(
+    words: &[&str],
+    opts: &[(&str, String)],
+    flag: &dyn Fn(&str) -> bool,
+    allow: &Allow<'_>,
+) -> Result<crate::sbom::vuln::VulnCommand, String> {
+    use crate::sbom::vuln::{self, VulnCommand};
+    let o = Opt { opts };
+    let usage = "usage: prego vuln push <file> <ref>@<sbom-version> [--format <format>] | \
+                 list <tenant>[/<namespace>] | list <ref>@<sbom-version> | get <ref>@<sbom-version> | \
+                 vex <file> <ref>@<sbom-version> (see prego --help)";
+    Ok(match words {
+        ["push", file, r] => {
+            allow(&["--format"], &[])?;
+            let format = o.one("--format")?;
+            if let Some(f) = &format {
+                vuln::check_format(f)?;
+            }
+            VulnCommand::Push {
+                file: file.to_string(),
+                reference: r.to_string(),
+                format,
+            }
+        }
+        ["list", scope] => {
+            allow(&[], &["--json"])?;
+            VulnCommand::List {
+                scope: scope.to_string(),
+                json: flag("--json"),
+            }
+        }
+        ["get", r] => {
+            allow(
+                &["--scan", "--severity", "--vex-status", "--out"],
+                &["--original", "--json"],
+            )?;
+            let scan = o.one("--scan")?;
+            if let Some(s) = &scan {
+                vuln::check_scan_id(s)?;
+            }
+            let severity = o.one("--severity")?;
+            if let Some(s) = &severity {
+                vuln::check_severity(s)?;
+            }
+            let vex_status = o.one("--vex-status")?;
+            if let Some(s) = &vex_status {
+                vuln::check_vex_status(s)?;
+            }
+            let original = flag("--original");
+            let out = o.one("--out")?;
+            if out.is_some() && !original {
+                return Err("--out applies to prego vuln get --original only".into());
+            }
+            if original && (severity.is_some() || vex_status.is_some() || flag("--json")) {
+                return Err("--original writes the scan file; it does not take --severity, --vex-status or --json".into());
+            }
+            VulnCommand::Get {
+                reference: r.to_string(),
+                scan,
+                severity,
+                vex_status,
+                original,
+                out,
+                json: flag("--json"),
+            }
+        }
+        ["vex", file, r] => {
+            allow(&[], &[])?;
+            VulnCommand::Vex {
+                file: file.to_string(),
+                reference: r.to_string(),
+            }
+        }
+        _ => return Err(usage.into()),
+    })
 }
 
 /// `prego build <subcommand>` (ADR-0066).

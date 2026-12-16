@@ -17,6 +17,7 @@ mod login;
 mod npm;
 mod oci;
 mod python;
+mod sbom;
 mod setup;
 mod sign;
 mod snippet;
@@ -265,6 +266,47 @@ Commands:
                                   fields, arguments, enum values, union members, directives and
                                   deprecations, by schema coordinate. It does not call a change
                                   breaking
+  sbom push <file> <ref>@<version> --subject <subject>
+                                  upload an SBOM (CycloneDX JSON 1.4 to 1.7, or SPDX JSON 2.3, at most 32
+                                  MiB; - reads stdin) as a version of an SBOM. <ref> is <tenant>/<name> or
+                                  <tenant>/<namespace>/<name>; the version is SemVer or a free label, and
+                                  it is immutable. <subject> is what the SBOM describes:
+                                  <type>:<namespace>/<name>@<version> (cargo:default/core@1.4.0,
+                                  oci:default/web@1.4.0) or sha256:<hex>. XML, tag-value, SPDX 2.2 and
+                                  older, and SPDX 3.0 are refused before the upload. The same bytes and
+                                  subject again: no change. Needs publish on ecosystem sbom
+  sbom list <tenant>[/<namespace>] | <tenant>/<namespace>/<name> | <tenant> --subject <subject> [--json]
+                                  list the SBOMs of a namespace, the versions of one SBOM (newest first),
+                                  or the SBOM versions of a subject, that you can read
+  sbom get <ref>[@<version>] [--components [--name <prefix>] [--purl <purl>]] [--json]
+                                  show one SBOM version (default: the newest): subject, format, sha256,
+                                  components, who pushed it. --components lists its components; --name
+                                  is a name prefix, --purl a purl with or without its version
+  sbom pull <ref>[@<version>] [--out <file>]
+                                  write the SBOM document as uploaded to stdout or --out, checked against
+                                  its sha256
+  sbom search <tenant> --purl <purl> | --name <name> [--json]
+                                  find the SBOMs in the tenant that list a component (for example
+                                  --purl pkg:npm/lodash, or with @<version>). Only SBOMs that you can read
+  vuln push <file> <ref>@<sbom-version> [--format grype|trivy|osv-scanner|cyclonedx-vex]
+                                  upload scanner output as a new scan of the vulnerability report of that
+                                  SBOM version (Grype, Trivy or OSV-Scanner JSON, or a CycloneDX document
+                                  with vulnerabilities; at most 32 MiB). Prints the CVE counts by
+                                  severity. The same file again: no change. Needs publish on ecosystem
+                                  vuln-report and read on the SBOM
+  vuln list <tenant>[/<namespace>] | <ref>@<sbom-version> [--json]
+                                  list the reports of a namespace with the latest CVE counts, or the
+                                  scans of one report, newest first
+  vuln get <ref>@<sbom-version> [--scan <vsc_id>] [--severity <list>] [--vex-status <status>] [--json]
+           [--original [--out <file>]]
+                                  show a scan (default: the latest) and its findings. --severity is a
+                                  list such as high,critical; --vex-status is none, not_affected,
+                                  affected, fixed or under_investigation. --original writes the scan file
+                                  as uploaded. A report is informational: it shows what the scanner
+                                  found, it does not certify that the artifact is safe
+  vuln vex <file> <ref>@<sbom-version>
+                                  attach an OpenVEX or CSAF VEX document to the report. Its statements
+                                  set the status of matching findings in every scan, also later ones
   verify <type>:<tenant>/<namespace>/<name>[@<version>] [--repository <owner/repo>] [--ref <ref>]
          [--sha <commit>] [--level ci_source|workload|person|api_key] [--hosted-runner] [--no-content]
          [--keys <file>] [--registry <host>] [--kind publish|promote] [--json]
@@ -513,6 +555,8 @@ fn main() {
                 Command::Sqlite(c) => sqlite::run(&globals, &c, &env),
                 Command::Build(c) => build::commands::run(&globals, &c, &env),
                 Command::Apispec(c) => apispec::run(&globals, &c, &env),
+                Command::Sbom(c) => sbom::run(&globals, &c, &env),
+                Command::Vuln(c) => sbom::vuln::run(&globals, &c, &env),
                 Command::Verify(c) => match verify::run(&globals, &c, &env) {
                     Ok(code) => std::process::exit(code),
                     Err(e) => {

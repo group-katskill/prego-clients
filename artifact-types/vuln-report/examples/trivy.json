@@ -1,0 +1,23 @@
+{
+  "SchemaVersion": 2,
+  "CreatedAt": "2026-12-16T09:58:00Z",
+  "ArtifactName": "core.cdx.json",
+  "ArtifactType": "cyclonedx",
+  "Results": [
+    {
+      "Target": "Cargo.lock",
+      "Class": "lang-pkgs",
+      "Type": "cargo",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-00001",
+          "PkgName": "time",
+          "PkgIdentifier": { "PURL": "pkg:cargo/time@0.3.20" },
+          "InstalledVersion": "0.3.20",
+          "FixedVersion": "0.3.37",
+          "Severity": "MEDIUM"
+        }
+      ]
+    }
+  ]
+}

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- SBOMs and Vulnerability reports (ADR-0071): `artifact-types/sbom/` and `artifact-types/vuln-report/` with a README
+  that cites the standards (CycloneDX ECMA-424, SPDX ISO/IEC 5962:2021, CVE, OSV, OpenVEX, CSAF 2.0), a quickstart,
+  Syft, Grype, Trivy, OSV-Scanner and OpenVEX example files, and a GitHub Actions example. The type rows follow Build
+  artifacts in the README, `artifact-types/README.md` and the site (table, menu and Guides cards). Not released yet:
+  the types launch together with the registry and the console.
+
 ## [1.7.0] - 2026-12-15
 
 Version 1.7.0 (minor): large blob pushes (the close of an upload waits for the registry sha256 check), and

@@ -19,6 +19,8 @@ and where the examples are.
 | [A2A Agent Cards](a2a/) | `prego a2a` | Trial, Indie, Org, Publisher |
 | [API specs (OpenAPI, GraphQL)](apispec/) | `prego apispec` | Trial, Indie, Org, Publisher |
 | [Build artifacts](build/) | `prego build` | Trial, Indie, Org, Publisher |
+| [SBOMs](sbom/) | `prego sbom` | Trial, Indie, Org, Publisher |
+| [Vulnerability reports](vuln-report/) | `prego vuln` | Trial, Indie, Org, Publisher |
 
 The Consumer plan publishes no type. A Consumer tenant reads every type through grants from other tenants.
 
