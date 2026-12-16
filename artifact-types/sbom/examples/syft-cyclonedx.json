@@ -1,0 +1,30 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-16T09:55:00Z",
+    "tools": { "components": [{ "type": "application", "author": "anchore", "name": "syft", "version": "1.18.1" }] },
+    "component": { "bom-ref": "core", "type": "library", "name": "core", "version": "1.4.0" }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:cargo/serde@1.0.215",
+      "type": "library",
+      "name": "serde",
+      "version": "1.0.215",
+      "licenses": [{ "expression": "MIT OR Apache-2.0" }],
+      "purl": "pkg:cargo/serde@1.0.215"
+    },
+    {
+      "bom-ref": "pkg:cargo/time@0.3.20",
+      "type": "library",
+      "name": "time",
+      "version": "0.3.20",
+      "licenses": [{ "expression": "MIT OR Apache-2.0" }],
+      "purl": "pkg:cargo/time@0.3.20"
+    }
+  ]
+}

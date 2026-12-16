@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `prego sbom push|list|get|pull|search` (ADR-0071, api.md section 17): SBOMs (CycloneDX JSON 1.4 to 1.7, SPDX JSON
+  2.3, at most 32 MiB) as immutable versions with a subject (`<type>:<namespace>/<name>@<version>` or
+  `sha256:<hex>`). `push` refuses XML, tag-value, SPDX 2.2 and older, and SPDX 3.0 before the upload. `pull` checks
+  the document against `X-Prego-Sha256`. `search` finds a component by purl or name across the tenant. `badge <tenant> <subject>...` prints, for each subject, the
+  newest SBOM version and the CVE counts after VEX with the scan age and the stale mark (`--json` too).
+- `prego vuln push|list|get|vex`: vulnerability reports of an SBOM version. `push` uploads Grype, Trivy or
+  OSV-Scanner JSON, or CycloneDX VEX, as a new scan and prints the CVE counts by severity with the scan age. `get`
+  shows the findings (filters `--severity`, `--vex-status`) or the scan file as uploaded (`--original`). `vex`
+  attaches OpenVEX or CSAF VEX. Every report answer says that the report is informational. Checked against api.md
+  section 17 as merged (monorepo 742463c): Phase 1 has no search across scans by advisory ID; the vulnerability
+  reports quickstart says to search the component with `prego sbom search` instead.
+- `prego sbom push <file> --oci <image>:<tag>|@sha256:<hex>` (api.md 17.7): writes the SBOM into the image's
+  repository as an OCI referrer (one SBOM layer, the empty config, the image manifest as `subject`, no time in it, so
+  the same push again is no change), then reads back the SBOM version that Prego indexes
+  (`<tenant>/<namespace>/<repo>@oci-<16 hex>`). If Prego does not index it, the command says so and exits non-zero.
+  `prego vuln get` marks a VEX status that comes from the scan file (`vex_source: "scan"`). Checked against api.md
+  1.20.8 (monorepo f75f9a5).
+
 ## [1.7.0] - 2026-12-15
 
 Version 1.7.0 (minor) with `prego-auth` 1.7.0: large blobs (5 GiB and more) push to registry 1.40.1 and later

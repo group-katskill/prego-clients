@@ -1,0 +1,15 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://example.com/vex/core-1.4.0-1",
+  "author": "Example Corp security team",
+  "timestamp": "2026-12-16T11:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": { "name": "CVE-2026-00001" },
+      "products": [{ "@id": "pkg:cargo/core@1.4.0", "subcomponents": [{ "@id": "pkg:cargo/time@0.3.20" }] }],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path"
+    }
+  ]
+}

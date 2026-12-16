@@ -1,0 +1,30 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "core-1.4.0",
+  "documentNamespace": "https://example.com/spdx/core-1.4.0-6a1b2c3d",
+  "creationInfo": { "creators": ["Tool: syft-1.18.1"], "created": "2026-12-16T09:55:00Z" },
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Package-cargo-serde",
+      "name": "serde",
+      "versionInfo": "1.0.215",
+      "downloadLocation": "NOASSERTION",
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "externalRefs": [
+        { "referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:cargo/serde@1.0.215" }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-cargo-time",
+      "name": "time",
+      "versionInfo": "0.3.20",
+      "downloadLocation": "NOASSERTION",
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "externalRefs": [
+        { "referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:cargo/time@0.3.20" }
+      ]
+    }
+  ]
+}

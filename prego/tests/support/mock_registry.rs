@@ -110,6 +110,8 @@ pub struct State {
     /// Fixed answers by path (no query), checked before the registry routes: status, headers, body. For the
     /// control-host routes that a test needs on the same server (the token exchange, `/v1/attestations/...`).
     pub extra: HashMap<String, Canned>,
+    /// Fixed answers by path prefix, checked after `extra`.
+    pub extra_prefix: Vec<(String, Canned)>,
     patches: usize,
     v2_requests: usize,
 }
@@ -317,6 +319,18 @@ fn read(reader: &mut BufReader<TcpStream>) -> Option<(Req, Seen)> {
 
 fn handle(s: &mut State, port: u16, req: &Req) -> Res {
     if let Some((status, headers, body)) = s.extra.get(&req.path) {
+        return Res {
+            status: *status,
+            headers: headers.clone(),
+            body: body.clone(),
+            delay: Duration::ZERO,
+        };
+    }
+    if let Some((_, (status, headers, body))) = s
+        .extra_prefix
+        .iter()
+        .find(|(p, _)| req.path.starts_with(p.as_str()))
+    {
         return Res {
             status: *status,
             headers: headers.clone(),

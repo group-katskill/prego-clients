@@ -55,6 +55,8 @@ Prego hosts these types. The `prego` tools work with all of them. Each type has 
 | [A2A Agent Cards](artifact-types/a2a/) | `prego a2a` | Trial, Indie, Org, Publisher |
 | [API specs (OpenAPI, GraphQL)](artifact-types/apispec/) | `prego apispec` | Trial, Indie, Org, Publisher |
 | [Build artifacts](artifact-types/build/) | `prego build` | Trial, Indie, Org, Publisher |
+| [SBOMs](artifact-types/sbom/) | `prego sbom` | Trial, Indie, Org, Publisher |
+| [Vulnerability reports](artifact-types/vuln-report/) | `prego vuln` | Trial, Indie, Org, Publisher |
 
 The Consumer plan publishes no type. A Consumer tenant reads every type through grants from other tenants.
 
@@ -647,6 +649,33 @@ prego build promote acme/ci/api-cli v1.4.0 --commit 9f2c1ab
 The [Build artifacts quickstart](artifact-types/build/quickstart.md) has the selectors, the expiry, CI jobs and the
 errors.
 
+## SBOMs and vulnerability reports
+
+From prego 1.8.0 and the registry with ADR-0071. Two types that link to a **subject**: a package version of any type
+(`cargo:default/core@1.4.0`) or a digest (`sha256:...`).
+
+- An **SBOM** is CycloneDX JSON 1.4 to 1.7 (ECMA-424) or SPDX JSON 2.3 (ISO/IEC 5962:2021), at most 32 MiB. Prego
+  checks it against its schema; a version is immutable. You can search components across the tenant.
+- A **vulnerability report** is a time series of scans of one SBOM version: Grype, Trivy or OSV-Scanner JSON, or
+  CycloneDX VEX. OpenVEX and CSAF VEX documents set the status of findings. The age of each scan is always shown.
+  A report is informational: it shows what the scanner found, it does not certify that an artifact is safe.
+
+```sh
+syft dir:. -o cyclonedx-json=core.cdx.json
+prego sbom push core.cdx.json acme/core@1.4.0 --subject cargo:default/core@1.4.0
+prego sbom push web.cdx.json --oci acme/apps/web:1.4.0   # attach to an image as an OCI referrer
+prego sbom search acme --purl pkg:cargo/time
+grype sbom:core.cdx.json -o json --file grype.json
+prego vuln push grype.json acme/core@1.4.0
+prego vuln get acme/core@1.4.0 --severity high,critical
+prego vuln vex openvex.json acme/core@1.4.0
+prego sbom badge acme cargo:default/core@1.4.0      # SBOM and CVE counts in one line
+```
+
+The [SBOMs quickstart](artifact-types/sbom/quickstart.md) and the
+[vulnerability reports quickstart](artifact-types/vuln-report/quickstart.md) have the commands, the subjects, the
+formats and the errors.
+
 ## Admin MCP
 
 From registry 1.34.0. The tenant admin MCP lets an agent, a CI job or a script manage a tenant: namespaces, trust
@@ -712,6 +741,8 @@ prego a2a push ./cards acme/agents/support --sign ./signer.private.pem --key acm
 prego a2a get acme/agents/support ./cards --verify       # get a card set and check the signatures (1.3.0)
 prego a2a upgrade ./agent.json                           # A2A 0.3 card to 1.0, offline, no account (1.3.0)
 prego verify npm:acme/default/@acme/hello@1.2.0          # check the publish attestation and the content (1.4.0)
+prego sbom push core.cdx.json acme/core@1.4.0 --subject cargo:default/core@1.4.0   # push an SBOM (1.8.0)
+prego vuln push grype.json acme/core@1.4.0               # push a scan of that SBOM (1.8.0)
 ```
 
 `prego oci push <input> <image>`:

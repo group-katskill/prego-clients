@@ -65,6 +65,8 @@
               <li><a href="#a2a">A2A Agent Cards</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/apispec">API specs (OpenAPI, GraphQL)</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/build">Build artifacts</a></li>
+              <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/sbom">SBOMs</a></li>
+              <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/vuln-report">Vulnerability reports</a></li>
             </ul>
           </details>
           <a href="#sources">Identity sources</a>
@@ -140,6 +142,8 @@
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/a2a">A2A Agent Cards</a></td><td><code>prego a2a</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/apispec">API specs (OpenAPI, GraphQL)</a></td><td><code>prego apispec</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/build">Build artifacts</a></td><td><code>prego build</code></td><td>Trial, Indie, Org, Publisher</td></tr>
+                  <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/sbom">SBOMs</a></td><td><code>prego sbom</code></td><td>Trial, Indie, Org, Publisher</td></tr>
+                  <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/vuln-report">Vulnerability reports</a></td><td><code>prego vuln</code></td><td>Trial, Indie, Org, Publisher</td></tr>
               </tbody>
             </table>
           </div>
@@ -685,6 +689,14 @@ model = PeftModel.from_pretrained(base, "./adapters/support-bot")</code></pre>
             <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/build/quickstart.md">Build artifacts</a></h3>
               <p>From 1.5.0: <code>prego build</code> pushes CI build output with a publish attestation, finds it by commit, run or label, and promotes a release.</p>
+            </li>
+            <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/sbom/quickstart.md">SBOMs</a></h3>
+              <p>From 1.8.0: <code>prego sbom</code> pushes checked CycloneDX (ECMA-424) and SPDX (ISO/IEC 5962) SBOMs for a package version or a digest, and searches components.</p>
+            </li>
+            <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/vuln-report/quickstart.md">Vulnerability reports</a></h3>
+              <p>From 1.8.0: <code>prego vuln</code> pushes Grype, Trivy and OSV-Scanner scans of an SBOM, with the scan age, and attaches OpenVEX or CSAF VEX. Informational only.</p>
             </li>
             <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types">All artifact types</a></h3>
