@@ -17,6 +17,8 @@ Prego accepts two standard formats, in JSON:
 - Prego checks each SBOM against the JSON schema of its declared version at upload, and refuses a document that does
   not validate. XML, SPDX tag-value, SPDX 2.2 or older, and SPDX 3.0 (JSON-LD) are refused. `prego sbom push` refuses
   them before the upload.
+- `prego sbom push --oci <image>` attaches an SBOM to an OCI image as a referrer. Prego indexes it as an SBOM
+  version of that image, and keeps the bytes in the OCI registry only.
 - An SBOM version is immutable. A new build means a new SBOM version.
 - Prego reads the component list, so you can search a component (a purl or a name) across the SBOMs of the tenant.
 - Each upload has a publish attestation (who, from which CI run).
@@ -28,7 +30,7 @@ SBOMs count toward the tenant's storage. Grants use the type "SBOMs" (`ecosystem
 
 ## Start
 
-- [SBOMs quickstart](quickstart.md): push, list, get, pull, search, and the errors.
+- [SBOMs quickstart](quickstart.md): push (also as an OCI referrer), list, get, pull, search, badges, and the errors.
 - [SBOMs](../../README.md#sboms-and-vulnerability-reports) in the root README.
 
 ## Examples

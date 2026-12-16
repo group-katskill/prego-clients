@@ -4,6 +4,7 @@
 //! The client checks a document before the upload as far as it can without the JSON schemas: the size, UTF-8,
 //! JSON, and the format and version fields. The registry does the full schema check.
 
+pub mod oci;
 pub mod vuln;
 
 use std::io::Write as _;
@@ -34,6 +35,8 @@ pub enum SbomCommand {
         reference: String,
         subject: String,
     },
+    /// The SBOM as an OCI referrer of an image (api.md section 17.7).
+    PushOci { file: String, image: String },
     /// The SBOM names of a namespace, the versions of one SBOM, or the SBOMs of a subject.
     List {
         scope: String,
@@ -380,6 +383,7 @@ pub fn run(globals: &[&str], command: &SbomCommand, env: &dyn Env) -> Result<(),
                 &d,
             )
         }
+        SbomCommand::PushOci { file, image } => oci::push(globals, file, image, env),
         SbomCommand::List {
             scope,
             subject,

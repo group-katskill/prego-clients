@@ -142,7 +142,7 @@ const GLOBAL: [&str; 5] = [
     "--audience",
     "--source",
 ];
-const WITH_VALUE: [&str; 62] = [
+const WITH_VALUE: [&str; 63] = [
     "--scope",
     "--resource",
     "--namespace",
@@ -205,6 +205,7 @@ const WITH_VALUE: [&str; 62] = [
     "--severity",
     "--scan",
     "--vex-status",
+    "--oci",
 ];
 /// Options without a value.
 const FLAGS: [&str; 24] = [
@@ -625,11 +626,22 @@ fn parse_sbom(
 ) -> Result<crate::sbom::SbomCommand, String> {
     use crate::sbom::SbomCommand;
     let o = Opt { opts };
-    let usage = "usage: prego sbom push <file> <ref>@<version> --subject <subject> | list <tenant>[/<namespace>] | \
+    let usage = "usage: prego sbom push <file> <ref>@<version> --subject <subject> | push <file> --oci <image> | \
+                 list <tenant>[/<namespace>] | \
                  list <tenant>/<namespace>/<name> | list <tenant> --subject <subject> | get <ref>[@<version>] | \
                  pull <ref>[@<version>] | search <tenant> --purl <purl>|--name <name> | \
                  badge <tenant> <subject>... (see prego --help)";
     Ok(match words {
+        ["push", file] => {
+            allow(&["--oci"], &[])?;
+            SbomCommand::PushOci {
+                file: file.to_string(),
+                image: o.one("--oci")?.ok_or(
+                    "prego sbom push: give <ref>@<version> --subject <subject>, or --oci <image>:<tag> to attach \
+                     the SBOM to an image",
+                )?,
+            }
+        }
         ["push", file, r] => {
             allow(&["--subject"], &[])?;
             SbomCommand::Push {

@@ -663,6 +663,7 @@ From prego 1.8.0 and the registry with ADR-0071. Two types that link to a **subj
 ```sh
 syft dir:. -o cyclonedx-json=core.cdx.json
 prego sbom push core.cdx.json acme/core@1.4.0 --subject cargo:default/core@1.4.0
+prego sbom push web.cdx.json --oci acme/apps/web:1.4.0   # attach to an image as an OCI referrer
 prego sbom search acme --purl pkg:cargo/time
 grype sbom:core.cdx.json -o json --file grype.json
 prego vuln push grype.json acme/core@1.4.0

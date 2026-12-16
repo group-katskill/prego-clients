@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   attaches OpenVEX or CSAF VEX. Every report answer says that the report is informational. Checked against api.md
   section 17 as merged (monorepo 742463c): Phase 1 has no search across scans by advisory ID; the vulnerability
   reports quickstart says to search the component with `prego sbom search` instead.
+- `prego sbom push <file> --oci <image>:<tag>|@sha256:<hex>` (api.md 17.7): writes the SBOM into the image's
+  repository as an OCI referrer (one SBOM layer, the empty config, the image manifest as `subject`, no time in it, so
+  the same push again is no change), then reads back the SBOM version that Prego indexes
+  (`<tenant>/<namespace>/<repo>@oci-<16 hex>`). If Prego does not index it, the command says so and exits non-zero.
+  `prego vuln get` marks a VEX status that comes from the scan file (`vex_source: "scan"`). Checked against api.md
+  1.20.8 (monorepo f75f9a5).
 
 ## [1.7.0] - 2026-12-15
 

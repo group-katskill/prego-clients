@@ -275,6 +275,14 @@ Commands:
                                   oci:default/web@1.4.0) or sha256:<hex>. XML, tag-value, SPDX 2.2 and
                                   older, and SPDX 3.0 are refused before the upload. The same bytes and
                                   subject again: no change. Needs publish on ecosystem sbom
+  sbom push <file> --oci [<host>/]<tenant>/<namespace>/<repo>:<tag>|@sha256:<hex>
+                                  attach the SBOM to an image as an OCI referrer (artifact type
+                                  application/vnd.cyclonedx+json or application/spdx+json). The bytes stay
+                                  in the OCI registry; Prego indexes the referrer as the SBOM version
+                                  <tenant>/<namespace>/<repo, / as .>@oci-<16 hex of the referrer digest>
+                                  with the image digest as its subject, and prego reads it back. The same
+                                  SBOM and image again: no change. Needs push on the repository and an
+                                  sbom plan
   sbom list <tenant>[/<namespace>] | <tenant>/<namespace>/<name> | <tenant> --subject <subject> [--json]
                                   list the SBOMs of a namespace, the versions of one SBOM (newest first),
                                   or the SBOM versions of a subject, that you can read

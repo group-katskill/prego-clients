@@ -38,6 +38,24 @@ prego sbom push app.spdx.json acme/app@2026.12.16 --subject sha256:<64 hex>
   `409 conflict`. A label is never used again, also after a delete.
 - `-` as the file reads the SBOM from stdin.
 
+## Attach an SBOM to an image (OCI referrer)
+
+```sh
+syft acme/apps/web:1.4.0 -o cyclonedx-json=web.cdx.json
+prego sbom push web.cdx.json --oci acme/apps/web:1.4.0          # or --oci acme/apps/web@sha256:<64 hex>
+```
+
+- `prego` writes the SBOM into the image's repository as an OCI referrer (OCI image and distribution specifications
+  1.1): one layer with the SBOM, artifact type `application/vnd.cyclonedx+json` or `application/spdx+json`, and the
+  image manifest as its `subject`. Tools that read referrers (for example `oras discover`) find it.
+- Prego indexes the referrer as an SBOM version: namespace and name from the repository (`/` becomes `.`), version
+  `oci-<first 16 hex of the referrer digest>`, subject `sha256:<image digest>`. The bytes stay in the OCI registry.
+  `prego` reads the version back and prints it, for example `acme/apps/web@oci-3f2a9c1e5b7d4a60: indexed`.
+- You need push on the repository, and a plan with SBOMs. The push is never refused because of the SBOM: if Prego
+  cannot index it (plan, limits, schema), the referrer stays and `prego` says that it is not indexed.
+- The same SBOM and the same image again give the same referrer: no change.
+- A delete of the image manifest or of the repository also deletes the SBOM version; a restore brings it back.
+
 ## List, get and pull
 
 ```sh
@@ -70,8 +88,11 @@ prego sbom badge acme cargo:default/core@1.4.0 oci:default/web@1.4.0
 ```sh
 prego sbom search acme --purl pkg:cargo/time@0.3.20   # one version
 prego sbom search acme --purl pkg:npm/lodash          # any version
-prego sbom search acme --name openssl
+prego sbom search acme --name openssl              # an exact component name
 ```
+
+`--name` is the exact name of a component: the name of a component with no purl, or the last part of its purl
+(`--name core` finds `pkg:npm/%40babel/core`).
 
 The search finds only the SBOMs that you can read. When a tenant or an SBOM is over its component index limit, Prego
 stores the SBOM and checks it, but the search does not find its components (`components_indexed: false`).

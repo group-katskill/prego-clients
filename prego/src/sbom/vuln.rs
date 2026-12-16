@@ -482,9 +482,10 @@ fn findings(
             Some(v) => format!("fixed in {v}"),
             None => "no fix".into(),
         };
-        let vex = match f["vex"]["status"].as_str() {
-            Some(s) => format!("  VEX {s}"),
-            None => String::new(),
+        let vex = match (f["vex"]["status"].as_str(), f["vex_source"].as_str()) {
+            (Some(s), Some("scan")) => format!("  VEX {s} (in the scan file)"),
+            (Some(s), _) => format!("  VEX {s}"),
+            (None, _) => String::new(),
         };
         println!(
             "  {:<8} {}  {}@{}  {fixed}{vex}",

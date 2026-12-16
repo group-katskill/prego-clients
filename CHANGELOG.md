@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Syft, Grype, Trivy, OSV-Scanner and OpenVEX example files, and a GitHub Actions example. The type rows follow Build
   artifacts in the README, `artifact-types/README.md` and the site (table, menu and Guides cards). Not released yet:
   the types launch together with the registry and the console.
+- SBOMs quickstart: "Attach an SBOM to an image (OCI referrer)" for `prego sbom push --oci`, and `--name` in the
+  component search is an exact name (api.md 1.20.8).
 
 ## [1.7.0] - 2026-12-15
 
