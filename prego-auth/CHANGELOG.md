@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `http::close_read_timeout(size)`: the read timeout of the request that closes an upload, max(120 s, 60 s + 40 s
+  per GiB). From registry 1.40.1 the server checks the sha256 of the whole upload in that request (about 27 s per
+  GiB), so a 5 GiB close can answer after more than 120 s.
+- `Http::send_with_read_timeout`: like `Http::send`, with a read timeout for this one request.
+
 ## [1.6.2] - 2026-12-14
 
 Version 1.6.2 (patch): session storage on the keyring 4 crates (see Changed).
