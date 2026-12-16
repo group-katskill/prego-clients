@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
+Version 1.7.0 (minor) with `prego-auth` 1.7.0: large blobs (5 GiB and more) push to registry 1.40.1 and later
+(see Fixed).
+
 ### Fixed
 
 - `prego oci push` and `prego adapter push`: the final `PUT` of a blob waits up to max(120 s, 60 s + 40 s per GiB)
