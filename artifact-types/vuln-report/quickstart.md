@@ -45,6 +45,9 @@ prego vuln get acme/core@1.4.0 --scan vsc_01J... --original --out grype.json   #
 
 `--json` gives the registry's JSON. The age of the scan is always shown; a scan older than 30 days is stale.
 
+There is no search across reports by advisory ID yet (for example "every report with CVE-2026-1234"). To find the
+SBOMs that have an affected component, search the component: `prego sbom search acme --purl pkg:cargo/time@0.3.20`.
+
 ## Attach VEX
 
 ```sh

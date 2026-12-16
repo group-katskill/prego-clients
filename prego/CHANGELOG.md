@@ -16,7 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `prego vuln push|list|get|vex`: vulnerability reports of an SBOM version. `push` uploads Grype, Trivy or
   OSV-Scanner JSON, or CycloneDX VEX, as a new scan and prints the CVE counts by severity with the scan age. `get`
   shows the findings (filters `--severity`, `--vex-status`) or the scan file as uploaded (`--original`). `vex`
-  attaches OpenVEX or CSAF VEX. Every report answer says that the report is informational.
+  attaches OpenVEX or CSAF VEX. Every report answer says that the report is informational. Checked against api.md
+  section 17 as merged (monorepo 742463c): Phase 1 has no search across scans by advisory ID; the vulnerability
+  reports quickstart says to search the component with `prego sbom search` instead.
 
 ## [1.7.0] - 2026-12-15
 
