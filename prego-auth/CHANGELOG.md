@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
+Version 1.7.0 (minor): new public functions for the read timeout of the request that closes an upload
+(see Added).
+
 ### Added
 
 - `http::close_read_timeout(size)`: the read timeout of the request that closes an upload, max(120 s, 60 s + 40 s

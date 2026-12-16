@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
+Version 1.7.0 (minor): large blob pushes (the close of an upload waits for the registry sha256 check), and
+`prego-auth` 1.7.0 with new public functions. crates.io stays at 1.6.0.
+
+### Changed
+
+- Version 1.7.0 in all four crates, `Cargo.lock`, the README, the site and the consumer quickstart.
+
 ### Added
 
 - Site, Guides: quickstart cards for Python, Context, SQLite snapshots, API specs and Build artifacts. The cards now
