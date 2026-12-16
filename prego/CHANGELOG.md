@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
+Version 1.8.0 (minor): `prego sbom` and `prego vuln` for SBOMs and vulnerability reports (ADR-0071), with
+`prego sbom push --oci`. Released together with the registry and the console.
+
 ### Added
 
 - `prego sbom push|list|get|pull|search` (ADR-0071, api.md section 17): SBOMs (CycloneDX JSON 1.4 to 1.7, SPDX JSON

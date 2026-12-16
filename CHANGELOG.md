@@ -6,13 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
+Version 1.8.0 (minor): SBOMs and vulnerability reports (ADR-0071), released together with the registry and the
+console. crates.io stays at 1.6.0.
+
+### Changed
+
+- Version 1.8.0 in all four crates, `Cargo.lock`, the README, the site and the consumer quickstart.
+
 ### Added
 
 - SBOMs and Vulnerability reports (ADR-0071): `artifact-types/sbom/` and `artifact-types/vuln-report/` with a README
   that cites the standards (CycloneDX ECMA-424, SPDX ISO/IEC 5962:2021, CVE, OSV, OpenVEX, CSAF 2.0), a quickstart,
   Syft, Grype, Trivy, OSV-Scanner and OpenVEX example files, and a GitHub Actions example. The type rows follow Build
-  artifacts in the README, `artifact-types/README.md` and the site (table, menu and Guides cards). Not released yet:
-  the types launch together with the registry and the console.
+  artifacts in the README, `artifact-types/README.md` and the site (table, menu and Guides cards).
 - SBOMs quickstart: "Attach an SBOM to an image (OCI referrer)" for `prego sbom push --oci`, and `--name` in the
   component search is an exact name (api.md 1.20.8).
 

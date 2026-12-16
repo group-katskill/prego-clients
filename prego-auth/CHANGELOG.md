@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
+Version 1.8.0 (minor) with `prego` 1.8.0. No change in `prego-auth`.
+
 ## [1.7.0] - 2026-12-15
 
 Version 1.7.0 (minor): new public functions for the read timeout of the request that closes an upload
