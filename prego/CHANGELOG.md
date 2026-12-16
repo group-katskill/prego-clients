@@ -11,7 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `prego sbom push|list|get|pull|search` (ADR-0071, api.md section 17): SBOMs (CycloneDX JSON 1.4 to 1.7, SPDX JSON
   2.3, at most 32 MiB) as immutable versions with a subject (`<type>:<namespace>/<name>@<version>` or
   `sha256:<hex>`). `push` refuses XML, tag-value, SPDX 2.2 and older, and SPDX 3.0 before the upload. `pull` checks
-  the document against `X-Prego-Sha256`. `search` finds a component by purl or name across the tenant.
+  the document against `X-Prego-Sha256`. `search` finds a component by purl or name across the tenant. `badge <tenant> <subject>...` prints, for each subject, the
+  newest SBOM version and the CVE counts after VEX with the scan age and the stale mark (`--json` too).
 - `prego vuln push|list|get|vex`: vulnerability reports of an SBOM version. `push` uploads Grype, Trivy or
   OSV-Scanner JSON, or CycloneDX VEX, as a new scan and prints the CVE counts by severity with the scan age. `get`
   shows the findings (filters `--severity`, `--vex-status`) or the scan file as uploaded (`--original`). `vex`

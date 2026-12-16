@@ -288,6 +288,10 @@ Commands:
   sbom search <tenant> --purl <purl> | --name <name> [--json]
                                   find the SBOMs in the tenant that list a component (for example
                                   --purl pkg:npm/lodash, or with @<version>). Only SBOMs that you can read
+  sbom badge <tenant> <subject>... [--json]
+                                  one line for each subject: the newest SBOM version, and the CVE counts
+                                  after VEX of its latest scan, with the scan age (stale after 30 days).
+                                  Only records that you can read; a hidden record shows as none
   vuln push <file> <ref>@<sbom-version> [--format grype|trivy|osv-scanner|cyclonedx-vex]
                                   upload scanner output as a new scan of the vulnerability report of that
                                   SBOM version (Grype, Trivy or OSV-Scanner JSON, or a CycloneDX document

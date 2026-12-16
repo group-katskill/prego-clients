@@ -57,6 +57,12 @@ pub enum SbomCommand {
         name: Option<String>,
         json: bool,
     },
+    /// The SBOM and CVE badge of each subject (api.md section 17.6).
+    Badge {
+        tenant: String,
+        subjects: Vec<String>,
+        json: bool,
+    },
 }
 
 /// `<tenant>/<name>` (namespace `default`) or `<tenant>/<namespace>/<name>`, with `@<version>`.
@@ -431,6 +437,17 @@ pub fn run(globals: &[&str], command: &SbomCommand, env: &dyn Env) -> Result<(),
             eprintln!("{}@{version} sha256:{hash}", r.long());
             Ok(())
         }
+        SbomCommand::Badge {
+            tenant,
+            subjects,
+            json,
+        } => {
+            slug("tenant", tenant)?;
+            for s in subjects {
+                check_subject(s).map_err(|e| format!("prego sbom badge: {e}"))?;
+            }
+            badge(&api(globals, tenant, env)?, tenant, subjects, *json)
+        }
         SbomCommand::Search {
             tenant,
             purl,
@@ -747,6 +764,51 @@ fn search(
     Ok(())
 }
 
+/// One line for a badge answer: the subject, the newest SBOM version, and the CVE counts after VEX with the age.
+pub fn badge_line(tenant: &str, subject: &str, b: &Value) -> String {
+    let sbom = match &b["sbom"] {
+        Value::Null => "no SBOM".to_string(),
+        s => format!(
+            "SBOM {tenant}/{}/{}@{}",
+            text(&s["namespace"]),
+            text(&s["name"]),
+            text(&s["version"])
+        ),
+    };
+    let cve = match &b["cve"] {
+        Value::Null => "no CVE scan".to_string(),
+        c => {
+            let counts = vuln::SEVERITIES
+                .iter()
+                .map(|s| format!("{s} {}", c["counts_after_vex"][*s].as_u64().unwrap_or(0)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let age = text(&c["age_days"]);
+            let stale = if c["stale"] == true { ", stale" } else { "" };
+            format!("CVE {counts} (scanned {age} days ago{stale})")
+        }
+    };
+    format!("{subject}  {sbom}  {cve}")
+}
+
+fn badge(api: &Api, tenant: &str, subjects: &[String], json: bool) -> Result<(), String> {
+    let mut all = Vec::new();
+    for s in subjects {
+        let path = format!("{}/badge?{}", seg(tenant), query(&[("subject", s.clone())]));
+        let (_, answer) = api.get_json(&path, s)?;
+        if !json {
+            println!("{}", badge_line(tenant, s, &answer));
+        }
+        all.push(answer);
+    }
+    if json {
+        println!("{:#}", Value::Array(all));
+    } else if all.iter().any(|b| !b["cve"].is_null()) {
+        println!("{}", vuln::INFORMATIONAL);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -833,6 +895,24 @@ mod tests {
         assert!(detect(&[0xff, 0xfe]).unwrap_err().contains("not UTF-8"));
         let big = vec![b' '; MAX_DOCUMENT + 1];
         assert!(detect(&big).unwrap_err().contains("at most 32 MiB"));
+    }
+
+    #[test]
+    fn badge_lines() {
+        let none =
+            json!({"subject": {"ref": "cargo:default/core@1.4.0"}, "sbom": null, "cve": null});
+        assert_eq!(
+            badge_line("acme", "cargo:default/core@1.4.0", &none),
+            "cargo:default/core@1.4.0  no SBOM  no CVE scan"
+        );
+        let both = json!({"sbom": {"namespace": "default", "name": "core", "version": "1.4.0"},
+            "cve": {"age_days": 40, "stale": true,
+                    "counts_after_vex": {"critical": 0, "high": 2, "medium": 5, "low": 1, "unknown": 0}}});
+        assert_eq!(
+            badge_line("acme", "cargo:default/core@1.4.0", &both),
+            "cargo:default/core@1.4.0  SBOM acme/default/core@1.4.0  CVE critical 0, high 2, medium 5, low 1, \
+             unknown 0 (scanned 40 days ago, stale)"
+        );
     }
 
     #[test]

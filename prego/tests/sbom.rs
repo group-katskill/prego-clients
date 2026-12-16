@@ -506,6 +506,60 @@ fn search_a_component_by_purl() {
 }
 
 #[test]
+fn badges_for_two_subjects() {
+    let dir = TempDir::new("prego-sbom-badge");
+    let server = MockServer::start(vec![
+        sts_ok(),
+        MockResponse::json(
+            200,
+            &json!({"subject": {"ref": "cargo:default/core@1.4.0"},
+                    "sbom": {"id": "sbm_1", "namespace": "default", "name": "core", "version": "1.4.0",
+                             "pushed_at": "2026-12-16T10:00:00Z"},
+                    "cve": {"report_id": "vrp_01", "scan_id": "vsc_01", "scanned_at": "2026-12-13T10:00:00Z",
+                            "age_days": 3, "stale": false, "informational": true,
+                            "counts_after_vex": {"critical": 0, "high": 2, "medium": 5, "low": 1, "unknown": 0}}})
+            .to_string(),
+        ),
+        MockResponse::json(
+            200,
+            &json!({"subject": {"ref": "oci:default/web@1.4.0"}, "sbom": null, "cve": null}).to_string(),
+        ),
+    ]);
+    let r = run(
+        &server,
+        &dir,
+        &[
+            "sbom",
+            "badge",
+            "acme",
+            "cargo:default/core@1.4.0",
+            "oci:default/web@1.4.0",
+        ],
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let lines: Vec<&str> = r.stdout.lines().collect();
+    assert_eq!(
+        lines[0],
+        "cargo:default/core@1.4.0  SBOM acme/default/core@1.4.0  CVE critical 0, high 2, medium 5, low 1, \
+         unknown 0 (scanned 3 days ago)"
+    );
+    assert_eq!(lines[1], "oci:default/web@1.4.0  no SBOM  no CVE scan");
+    assert!(lines[2].contains("informational"), "{}", r.stdout);
+    let reqs = server.requests();
+    assert_eq!(
+        reqs[1].target,
+        "/v1/sbom/acme/badge?subject=cargo%3Adefault%2Fcore%401.4.0"
+    );
+    assert_eq!(
+        reqs[2].target,
+        "/v1/sbom/acme/badge?subject=oci%3Adefault%2Fweb%401.4.0"
+    );
+    let r = run(&server, &dir, &["sbom", "badge", "acme", "web@1.4.0"]);
+    assert!(r.stderr.contains("bad subject"), "{}", r.stderr);
+    assert_eq!(server.requests().len(), 3);
+}
+
+#[test]
 fn a_hidden_sbom_is_not_found() {
     let dir = TempDir::new("prego-sbom-404");
     let server = MockServer::start(vec![

@@ -627,7 +627,8 @@ fn parse_sbom(
     let o = Opt { opts };
     let usage = "usage: prego sbom push <file> <ref>@<version> --subject <subject> | list <tenant>[/<namespace>] | \
                  list <tenant>/<namespace>/<name> | list <tenant> --subject <subject> | get <ref>[@<version>] | \
-                 pull <ref>[@<version>] | search <tenant> --purl <purl>|--name <name> (see prego --help)";
+                 pull <ref>[@<version>] | search <tenant> --purl <purl>|--name <name> | \
+                 badge <tenant> <subject>... (see prego --help)";
     Ok(match words {
         ["push", file, r] => {
             allow(&["--subject"], &[])?;
@@ -676,6 +677,14 @@ fn parse_sbom(
                 tenant: tenant.to_string(),
                 purl,
                 name,
+                json: flag("--json"),
+            }
+        }
+        ["badge", tenant, subjects @ ..] if !subjects.is_empty() => {
+            allow(&[], &["--json"])?;
+            SbomCommand::Badge {
+                tenant: tenant.to_string(),
+                subjects: subjects.iter().map(|s| s.to_string()).collect(),
                 json: flag("--json"),
             }
         }

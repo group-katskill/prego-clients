@@ -668,6 +668,7 @@ grype sbom:core.cdx.json -o json --file grype.json
 prego vuln push grype.json acme/core@1.4.0
 prego vuln get acme/core@1.4.0 --severity high,critical
 prego vuln vex openvex.json acme/core@1.4.0
+prego sbom badge acme cargo:default/core@1.4.0      # SBOM and CVE counts in one line
 ```
 
 The [SBOMs quickstart](artifact-types/sbom/quickstart.md) and the

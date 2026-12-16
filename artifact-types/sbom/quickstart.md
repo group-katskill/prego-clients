@@ -52,6 +52,19 @@ prego sbom pull acme/core@1.4.0 --out core.cdx.json   # the document as uploaded
 
 `--json` gives the registry's JSON for `list`, `get` and `search`.
 
+## Badges: the state of a release in one line
+
+```sh
+prego sbom badge acme cargo:default/core@1.4.0 oci:default/web@1.4.0
+# cargo:default/core@1.4.0  SBOM acme/default/core@1.4.0  CVE critical 0, high 2, medium 5, low 1, unknown 0 (scanned 3 days ago)
+# oci:default/web@1.4.0  no SBOM  no CVE scan
+```
+
+- For each subject: the newest SBOM version that you can read, and the counts after VEX of the latest scan of its
+  vulnerability report, with the scan age. A scan older than 30 days is marked stale.
+- A record that you cannot read shows as "no SBOM" or "no CVE scan": a badge never shows that a hidden record
+  exists. `--json` gives the registry's answers.
+
 ## Search a component
 
 ```sh

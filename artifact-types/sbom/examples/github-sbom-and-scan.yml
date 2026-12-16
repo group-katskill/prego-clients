@@ -43,3 +43,5 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           grype sbom:core.cdx.json -o json --file grype.json
           prego vuln push grype.json "acme/core@${version}"
+      - name: Show the SBOM and CVE badge of the release
+        run: prego sbom badge acme "cargo:default/core@${GITHUB_REF_NAME#v}"
