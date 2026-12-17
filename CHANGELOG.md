@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [1.8.0] - 2026-12-16
+## [1.8.0] - 2026-12-17
 
 Version 1.8.0 (minor): SBOMs and vulnerability reports (ADR-0071), released together with the registry and the
 console. crates.io stays at 1.6.0.
@@ -23,6 +23,8 @@ console. crates.io stays at 1.6.0.
   artifacts in the README, `artifact-types/README.md` and the site (table, menu and Guides cards).
 - SBOMs quickstart: "Attach an SBOM to an image (OCI referrer)" for `prego sbom push --oci`, and `--name` in the
   component search is an exact name (api.md 1.20.8).
+- SBOMs quickstart: a "Limits" table with the confirmed ADR-0071 limits (api.md 1.20.11): component index rows per
+  tenant Trial 50,000, Indie 25,000, Org 200,000, Publisher 500,000.
 
 ## [1.7.0] - 2026-12-15
 

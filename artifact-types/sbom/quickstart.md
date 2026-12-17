@@ -12,6 +12,18 @@ a label (SemVer such as `1.4.0`, or a free label such as `2026.12.16+b7`). This 
 - Grants use the type "SBOMs" (`ecosystem = sbom`) with the actions `read`, `publish` and `delete`. An `any` grant
   also matches. With no grant, Prego answers as if the SBOM does not exist (`404`).
 
+## Limits
+
+| Limit | Trial | Indie | Org | Publisher | Over the limit |
+| --- | --- | --- | --- | --- | --- |
+| SBOM versions per tenant (live and pending) | 1,000 | 500 | 5,000 | 20,000 | `403 plan_limit` |
+| Component index rows per tenant | 50,000 | 25,000 | 200,000 | 500,000 | stored, `components_indexed: false` |
+| Component index rows per SBOM | 20,000 | 20,000 | 20,000 | 20,000 | stored, `components_indexed: false` |
+| One SBOM | 32 MiB | 32 MiB | 32 MiB | 32 MiB | `413 upload_too_large` |
+
+Consumer has no own SBOMs. Over a component index limit, Prego stores and checks the SBOM and never refuses it, but
+the component search does not find its components. The storage limit of the tenant also applies (`403 plan_limit`).
+
 ## Make an SBOM
 
 ```sh
