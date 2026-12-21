@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- crates.io: all five crates (`prego-auth`, `cargo-credential-prego`, `docker-credential-prego`, `prego` and the
+  alias `prego-cli`) are published at 1.8.0. The README, the consumer quickstart and the website say 1.8.0.
+
 ### Fixed
 
 - README: remove the docs.rs badge of `cargo-credential-prego`. The crate has no library target, so docs.rs
