@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- README: remove the docs.rs badge of `cargo-credential-prego`. The crate has no library target, so docs.rs
+  cannot build it and the badge showed "docs: failing".
+
 ## [1.8.0] - 2026-12-17
 
 Version 1.8.0 (minor): SBOMs and vulnerability reports (ADR-0071), released together with the registry and the
