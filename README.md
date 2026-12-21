@@ -4,7 +4,6 @@
 
 [![crates.io: cargo-credential-prego](https://img.shields.io/crates/v/cargo-credential-prego?label=cargo-credential-prego)](https://crates.io/crates/cargo-credential-prego)
 [![crates.io: prego-auth](https://img.shields.io/crates/v/prego-auth?label=prego-auth)](https://crates.io/crates/prego-auth)
-[![docs.rs: cargo-credential-prego](https://img.shields.io/docsrs/cargo-credential-prego?label=docs%3A%20cargo-credential-prego)](https://docs.rs/cargo-credential-prego)
 [![docs.rs: prego-auth](https://img.shields.io/docsrs/prego-auth?label=docs%3A%20prego-auth)](https://docs.rs/prego-auth)
 [![CI](https://github.com/group-katskill/prego-clients/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/group-katskill/prego-clients/actions/workflows/ci.yml?query=branch%3Amain)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
