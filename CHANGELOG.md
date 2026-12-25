@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- README: "When the registry database is busy": the timeouts, which requests the clients try again after `503` with
+  `Retry-After`, and which they do not. PROTOCOL.md section 6: 30 s per request, 10 s to connect, and the wait for
+  `Retry-After` after a `503`.
+
 ### Changed
 
 - crates.io: all five crates (`prego-auth`, `cargo-credential-prego`, `docker-credential-prego`, `prego` and the

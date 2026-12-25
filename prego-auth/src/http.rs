@@ -6,8 +6,17 @@ use std::time::Duration;
 
 use ureq::tls::{parse_pem, Certificate, PemItem, RootCerts, TlsConfig};
 
-/// Timeout for each HTTP request.
-pub const TIMEOUT: Duration = Duration::from_secs(10);
+/// Timeout for the whole of one control request (token exchange, lookups, reads of small JSON). The registry
+/// can wait up to about 14.5 s for a busy database before it answers `503` (registry 1.44.1), so this is that
+/// wait, plus time for a slow network and TLS, with a margin.
+pub const TIMEOUT: Duration = Duration::from_secs(30);
+/// Timeout to open a connection (TCP and TLS), for every client.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Times a `GET` or `HEAD` is sent again after `503` with `Retry-After` (a busy database). With the server's
+/// own wait of about 14.5 s and `Retry-After: 10`, three tries cover a stall of about 60 s.
+pub const BUSY_RETRIES: usize = 2;
+/// The longest `Retry-After` wait for a `503` before a new try.
+pub const MAX_BUSY_WAIT: Duration = Duration::from_secs(30);
 /// Largest CA bundle that the client reads.
 const MAX_CA_FILE: u64 = 1024 * 1024;
 /// Largest response body that the client reads.
@@ -72,13 +81,51 @@ pub struct Response {
 }
 
 /// Blocking HTTP client. It never follows redirects, so a token never goes to another host.
+///
+/// A `GET` or `HEAD` that gets `503` with a numeric `Retry-After` is sent again after that wait (at most
+/// [`MAX_BUSY_WAIT`], plus up to 500 ms of jitter), at most [`BUSY_RETRIES`] times. Other methods are never
+/// sent again here: a `PUT`, `POST`, `PATCH` or `DELETE` can be half done.
 #[derive(Debug, Clone)]
 pub struct Http {
     agent: ureq::Agent,
+    sleep: fn(Duration),
+}
+
+/// True if `res` is a `503` with a numeric `Retry-After` to a `GET` or `HEAD`. [`Http`] has then already
+/// waited and sent the request again [`BUSY_RETRIES`] times, so a caller with its own retry loop must not
+/// send it again.
+pub fn busy_retried(method: &str, res: &FullResponse) -> bool {
+    matches!(method, "GET" | "HEAD") && busy_wait(res).is_some()
+}
+
+/// The wait that a `503` asks for in `Retry-After` (at most [`MAX_BUSY_WAIT`]), or `None` for another status
+/// or no numeric `Retry-After`.
+pub fn busy_wait(res: &FullResponse) -> Option<Duration> {
+    if res.status != 503 {
+        return None;
+    }
+    let secs: u64 = res.header("retry-after")?.trim().parse().ok()?;
+    Some(Duration::from_secs(secs).min(MAX_BUSY_WAIT))
+}
+
+/// 0 to 499 ms from the clock, so that parallel jobs do not retry at the same moment.
+pub(crate) fn jitter() -> Duration {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(0);
+    Duration::from_millis(u64::from(nanos % 500))
+}
+
+/// The host of `url`, for messages.
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?']).next().unwrap_or(rest)
 }
 
 impl Http {
-    /// Makes a client with a 10 s timeout and the given `User-Agent`. It trusts the Mozilla root set.
+    /// Makes a client with a [`TIMEOUT`] of 30 s per request and the given `User-Agent`. It trusts the Mozilla root set.
     pub fn new(user_agent: &str) -> Self {
         Self::build(user_agent, TlsConfig::default())
     }
@@ -102,14 +149,14 @@ impl Http {
         Ok(Self::build(user_agent, tls))
     }
 
-    /// Like [`Http::with_ca_file`], for large uploads: no limit on the total time of a request, 10 s to
-    /// connect, and [`TRANSFER_IO_TIMEOUT`] for each socket read or write.
+    /// Like [`Http::with_ca_file`], for large uploads: no limit on the total time of a request,
+    /// [`CONNECT_TIMEOUT`] to connect, and [`TRANSFER_IO_TIMEOUT`] for each socket read or write.
     pub fn for_transfers(user_agent: &str, ca_file: Option<&str>) -> Result<Self, String> {
         let base = Self::with_ca_file(user_agent, ca_file)?;
         let tls = base.agent.config().tls_config().clone();
         let agent = ureq::Agent::config_builder()
             .timeout_global(None)
-            .timeout_connect(Some(TIMEOUT))
+            .timeout_connect(Some(CONNECT_TIMEOUT))
             .timeout_per_read(Some(TRANSFER_IO_TIMEOUT))
             .timeout_per_write(Some(TRANSFER_IO_TIMEOUT))
             .http_status_as_error(false)
@@ -119,12 +166,22 @@ impl Http {
             .tls_config(tls)
             .build()
             .new_agent();
-        Ok(Http { agent })
+        Ok(Http {
+            agent,
+            sleep: base.sleep,
+        })
+    }
+
+    /// Replaces the wait before a new try after `503`. For tests.
+    pub fn with_sleep(mut self, sleep: fn(Duration)) -> Self {
+        self.sleep = sleep;
+        self
     }
 
     fn build(user_agent: &str, tls: TlsConfig) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
+            .timeout_connect(Some(CONNECT_TIMEOUT))
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)
@@ -132,7 +189,36 @@ impl Http {
             .tls_config(tls)
             .build()
             .new_agent();
-        Http { agent }
+        Http {
+            agent,
+            sleep: std::thread::sleep,
+        }
+    }
+
+    /// Runs `send` again after a `503` with `Retry-After` to a `GET` or `HEAD`, at most [`BUSY_RETRIES`]
+    /// times. It tells the person on stderr that it waits.
+    fn busy_loop<T>(
+        &self,
+        method: &str,
+        url: &str,
+        mut send: impl FnMut() -> Result<T, String>,
+        res_of: impl Fn(&T) -> &FullResponse,
+    ) -> Result<T, String> {
+        let mut tries = 0;
+        loop {
+            let out = send()?;
+            let wait = match busy_wait(res_of(&out)) {
+                Some(w) if matches!(method, "GET" | "HEAD") && tries < BUSY_RETRIES => w,
+                _ => return Ok(out),
+            };
+            tries += 1;
+            eprintln!(
+                "prego: {} is busy (HTTP 503); trying again in {} s ({tries} of {BUSY_RETRIES})",
+                host_of(url),
+                wait.as_secs()
+            );
+            (self.sleep)(wait + jitter());
+        }
     }
 
     /// Sends a form-encoded `POST`. An `Err` is a network or protocol error.
@@ -226,6 +312,25 @@ impl Http {
         body: Body<'_>,
         read: Option<Duration>,
     ) -> Result<FullResponse, String> {
+        match body {
+            Body::Empty => self.busy_loop(
+                method,
+                url,
+                || self.send_one(method, url, headers, Body::Empty, read),
+                |r| r,
+            ),
+            body => self.send_one(method, url, headers, body, read),
+        }
+    }
+
+    fn send_one(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Body<'_>,
+        read: Option<Duration>,
+    ) -> Result<FullResponse, String> {
         let mut builder = ureq::http::Request::builder().method(method).uri(url);
         for (n, v) in headers {
             builder = builder.header(*n, *v);
@@ -308,6 +413,22 @@ impl Http {
     /// the number of bytes is returned; the `body` of the response is then empty. For any other status the
     /// body is read as text (at most 64 KiB) and `out` gets nothing. Redirects are not followed.
     pub fn get_to(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        out: &mut dyn std::io::Write,
+        max: u64,
+    ) -> Result<(FullResponse, u64), String> {
+        // A 503 writes nothing to `out`, so the request can go again.
+        self.busy_loop(
+            "GET",
+            url,
+            || self.get_to_once(url, headers, &mut *out, max),
+            |(r, _)| r,
+        )
+    }
+
+    fn get_to_once(
         &self,
         url: &str,
         headers: &[(&str, &str)],
@@ -449,6 +570,101 @@ mod tests {
         assert!(load_pem_bundle(&empty)
             .unwrap_err()
             .contains("no PEM certificate"));
+    }
+
+    fn no_sleep(_: Duration) {}
+
+    fn busy() -> crate::testing::MockResponse {
+        crate::testing::MockResponse::json(
+            503,
+            r#"{"error":{"code":"d1_busy","message":"The database did not answer in time. Try again."}}"#,
+        )
+        .with_header("Retry-After", "10")
+    }
+
+    #[test]
+    fn control_timeout_covers_the_busy_database_wait() {
+        // The registry waits up to about 14.5 s for a busy database before it answers 503.
+        assert!(TIMEOUT >= Duration::from_secs(20), "{TIMEOUT:?}");
+        assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_get_is_sent_again_after_503_with_retry_after() {
+        use crate::testing::{MockResponse, MockServer};
+        let server = MockServer::start(vec![busy(), busy(), MockResponse::json(200, "{}")]);
+        let http = Http::new("test").with_sleep(no_sleep);
+        let url = format!("{}/v1/x", server.base_url());
+        let res = http.send("GET", &url, &[], Body::Empty).unwrap();
+        assert_eq!(res.status, 200);
+        assert_eq!(server.requests().len(), 3);
+    }
+
+    #[test]
+    fn a_get_stops_after_two_new_tries_and_keeps_the_message() {
+        use crate::testing::MockServer;
+        let server = MockServer::start(vec![busy(), busy(), busy(), busy()]);
+        let http = Http::new("test").with_sleep(no_sleep);
+        let url = format!("{}/v1/x", server.base_url());
+        let res = http.send("GET", &url, &[], Body::Empty).unwrap();
+        assert_eq!(res.status, 503);
+        assert!(res.body.contains("The database did not answer in time"));
+        assert!(busy_retried("GET", &res));
+        assert_eq!(server.requests().len(), 1 + BUSY_RETRIES);
+    }
+
+    #[test]
+    fn get_to_is_sent_again_and_writes_only_the_200_body() {
+        use crate::testing::{MockResponse, MockServer};
+        let server = MockServer::start(vec![
+            busy(),
+            MockResponse::bytes(200, "application/octet-stream", b"abc".to_vec()),
+        ]);
+        let http = Http::new("test").with_sleep(no_sleep);
+        let mut out = Vec::new();
+        let url = format!("{}/v1/blob", server.base_url());
+        let (res, n) = http.get_to(&url, &[], &mut out, 10).unwrap();
+        assert_eq!((res.status, n, out.as_slice()), (200, 3, &b"abc"[..]));
+        assert_eq!(server.requests().len(), 2);
+    }
+
+    #[test]
+    fn writes_and_503_without_retry_after_are_not_sent_again() {
+        use crate::testing::{MockResponse, MockServer};
+        let server = MockServer::start(vec![
+            busy(),
+            busy(),
+            busy(),
+            busy(),
+            MockResponse::json(503, "{}"),
+        ]);
+        let http = Http::new("test").with_sleep(no_sleep);
+        let url = format!("{}/v1/x", server.base_url());
+        for m in ["PUT", "POST", "PATCH", "DELETE"] {
+            let res = http.send(m, &url, &[], Body::Empty).unwrap();
+            assert_eq!(res.status, 503, "{m}");
+            assert!(!busy_retried(m, &res), "{m}");
+        }
+        let res = http.send("GET", &url, &[], Body::Empty).unwrap();
+        assert_eq!(res.status, 503);
+        assert_eq!(server.requests().len(), 5);
+    }
+
+    #[test]
+    fn busy_wait_has_a_cap() {
+        let res = |status, ra: &str| FullResponse {
+            status,
+            headers: vec![("retry-after".into(), ra.into())],
+            body: String::new(),
+        };
+        assert_eq!(busy_wait(&res(503, "10")), Some(Duration::from_secs(10)));
+        assert_eq!(busy_wait(&res(503, "3600")), Some(MAX_BUSY_WAIT));
+        assert_eq!(busy_wait(&res(503, "Wed, 21 Oct 2026 07:28:00 GMT")), None);
+        assert_eq!(busy_wait(&res(429, "10")), None);
+        assert_eq!(
+            host_of("https://api.prego.k8skill.com/v1/x?y=1"),
+            "api.prego.k8skill.com"
+        );
     }
 
     #[test]

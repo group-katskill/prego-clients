@@ -120,6 +120,21 @@ From 0.5.0, the clients handle any lifetime:
 - On `429` from the STS, they wait for `Retry-After` (at most 60 s) and try again at most two times. A
   successful exchange counts against your tenant's budget per minute, not against your IP address.
 
+### When the registry database is busy
+
+The registry database can stop answering for a short time. The registry then waits up to about 14.5 s, and answers
+`503` with `Retry-After: 10` and the message "The database did not answer in time. Try again." The clients do this:
+
+- A control request (the token exchange, lookups, small JSON reads) can take up to 30 s, and a connection can take up
+  to 10 s to open. Uploads and downloads keep their own timeouts (no total limit, 120 s for each socket read or write).
+- They try a request that is safe to send again (the token exchange, every `GET` and `HEAD`) again after
+  `Retry-After` (at most 30 s), at most two times. Three tries cover a stall of about 60 s. `prego` writes one line
+  on stderr before each wait.
+- They do not send a write (`PUT`, `POST`, `PATCH`, `DELETE`: a publish, a push, a delete, a tag) again by itself.
+  The registry can have done a part of it, so a new try can answer differently (for example `409`). Run the
+  command again; `prego` then shows the state that the registry has.
+- After the last try, `prego` shows the message of the registry, not a network error.
+
 Very short lifetimes mean many more token exchanges. `prego exec` (a `.netrc` for old Go) cannot get a new
 token during the command, and warns when the lifetime is under 10 minutes. `prego whoami --resource <url>`
 shows the lifetime for one namespace.

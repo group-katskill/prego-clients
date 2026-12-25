@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- `http::TIMEOUT` (the total time of one control request) is 30 s, not 10 s. The registry can wait up to about
+  14.5 s for a busy database before it answers `503` (registry 1.44.1). New `http::CONNECT_TIMEOUT` (10 s) for
+  the connection of every client. Transfer clients keep their timeouts.
+- `Http` sends a `GET` or `HEAD` again after `503` with a numeric `Retry-After` (at most 30 s, plus jitter), at
+  most two times (`http::BUSY_RETRIES`), and writes one line on stderr before each wait. Other methods are never
+  sent again by `Http`.
+- `sts::send_with_retry` waits for `Retry-After` (at most 30 s) after a `503`, in place of 0.25 s and 1 s.
+- An STS error in the shape of the api host (`error.code`, `error.message`, for example `d1_busy`) shows its
+  code and message.
+
+### Added
+
+- `http::busy_retried`, `http::busy_wait`, `http::MAX_BUSY_WAIT`, `http::BUSY_RETRIES` and `Http::with_sleep`.
+
 ## [1.8.0] - 2026-12-17
 
 Version 1.8.0 (minor) with `prego` 1.8.0. No change in `prego-auth`.
