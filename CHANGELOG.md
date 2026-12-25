@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
+Version 1.9.0 (minor): `prego build show`, and the clients wait for a busy registry database (`503` with
+`Retry-After`, registry 1.44.1). crates.io stays at 1.8.0.
+
 ### Added
 
 - `prego build show` in the README, the Build artifacts quickstart ("Check a build without a download", with the exit
@@ -16,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Version 1.9.0 in all four crates, `Cargo.lock`, the README, the site and the consumer quickstart. The crates.io
+  lines still say 1.8.0: a publish of 1.9.0 needs its own go.
 - crates.io: all five crates (`prego-auth`, `cargo-credential-prego`, `docker-credential-prego`, `prego` and the
   alias `prego-cli`) are published at 1.8.0. The README, the consumer quickstart and the website say 1.8.0.
 

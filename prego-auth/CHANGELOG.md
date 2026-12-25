@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
+Version 1.9.0 (minor): a 30 s control timeout, the retry of reads after `503` with `Retry-After`, and new public
+functions (see Added).
+
 ### Changed
 
 - `http::TIMEOUT` (the total time of one control request) is 30 s, not 10 s. The registry can wait up to about
