@@ -437,3 +437,163 @@ fn get_refuses_a_left_over_temp_file_and_duplicate_names() {
     // No file was downloaded: only the token and the lookup, two times.
     assert_eq!(server.requests().len(), 4);
 }
+
+#[test]
+fn show_by_label_downloads_nothing() {
+    let dir = TempDir::new("prego-build-show");
+    let files = json!([{"name": "api-cli.tar.gz", "size": 12, "sha256": sha(b"hello world!")},
+                       {"name": "EMPTY", "size": 0, "sha256": sha(b"")}]);
+    let mut b = build("bld_09", Some("v1.4.0"), files);
+    b["promoted_at"] = json!("2026-11-26T10:05:00Z");
+    b["attestation_id"] = json!("att_1");
+    let server = MockServer::start(vec![
+        sts_ok(),
+        MockResponse::json(200, &b.to_string()),
+        sts_ok(),
+        MockResponse::json(200, &b.to_string()),
+    ]);
+    let r = run(
+        &server,
+        &dir,
+        &["build", "show", "acme/ci/api-cli", "--label", "v1.4.0"],
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let lines: Vec<&str> = r.stdout.lines().collect();
+    assert_eq!(lines[0], "acme/ci/api-cli bld_09");
+    assert!(lines.contains(&"  label        v1.4.0"), "{}", r.stdout);
+    assert!(
+        lines.contains(&"  state        promoted as v1.4.0 at 2026-11-26T10:05:00Z"),
+        "{}",
+        r.stdout
+    );
+    assert!(lines.contains(&"  attestation  att_1"), "{}", r.stdout);
+    assert!(
+        lines.contains(&"  files        2, 12 bytes"),
+        "{}",
+        r.stdout
+    );
+    assert!(
+        lines.contains(
+            &format!("    {}            12  api-cli.tar.gz", sha(b"hello world!")).as_str()
+        ),
+        "{}",
+        r.stdout
+    );
+    // --json prints the answer of the registry as it is.
+    let r = run(
+        &server,
+        &dir,
+        &[
+            "build",
+            "show",
+            "acme/ci/api-cli",
+            "--label",
+            "v1.4.0",
+            "--json",
+        ],
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let v: Value = serde_json::from_str(&r.stdout).unwrap();
+    assert_eq!(v["id"], "bld_09");
+    assert_eq!(v["files"][0]["sha256"], sha(b"hello world!"));
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 4);
+    assert_eq!(reqs[1].target, format!("{BASE}/lookup?version=v1.4.0"));
+    assert_eq!(reqs[1].method, "GET");
+    assert!(
+        std::fs::read_dir(&*dir).unwrap().next().is_none(),
+        "no file is written"
+    );
+}
+
+#[test]
+fn show_a_missing_build_exits_3_and_other_errors_exit_1() {
+    let dir = TempDir::new("prego-build-show-404");
+    let server = MockServer::start(vec![
+        sts_ok(),
+        MockResponse::json(
+            404,
+            r#"{"error":{"code":"not_found","message":"no build"}}"#,
+        ),
+        sts_ok(),
+        MockResponse::json(
+            403,
+            r#"{"error":{"code":"forbidden","message":"the namespace is suspended"}}"#,
+        ),
+    ]);
+    let r = run(
+        &server,
+        &dir,
+        &[
+            "build",
+            "show",
+            "acme/ci/api-cli",
+            "--label",
+            "v9.9.9",
+            "--json",
+        ],
+    );
+    assert_eq!(r.code, 3, "{}", r.stderr);
+    assert_eq!(r.stdout, "");
+    assert!(
+        r.stderr
+            .contains("acme/ci/api-cli (label v9.9.9): no such build, or you have no grant for it"),
+        "{}",
+        r.stderr
+    );
+    let r = run(
+        &server,
+        &dir,
+        &[
+            "build",
+            "show",
+            "acme/ci/api-cli",
+            "--latest",
+            "--ref",
+            "refs/heads/main",
+        ],
+    );
+    assert_eq!(r.code, 1, "{}", r.stderr);
+    assert!(
+        r.stderr.contains("the namespace is suspended"),
+        "{}",
+        r.stderr
+    );
+    let reqs = server.requests();
+    assert_eq!(
+        reqs[3].target,
+        format!("{BASE}/lookup?latest&ref=refs%2Fheads%2Fmain")
+    );
+}
+
+#[test]
+fn show_needs_one_selector() {
+    let dir = TempDir::new("prego-build-show-usage");
+    let server = MockServer::start(vec![]);
+    for args in [
+        vec!["build", "show", "acme/ci/api-cli"],
+        vec!["build", "show", "acme/ci/api-cli", "bld_1", "--latest"],
+        vec![
+            "build",
+            "show",
+            "acme/ci/api-cli",
+            "--label",
+            "v1",
+            "--ref",
+            "main",
+        ],
+        vec![
+            "build",
+            "show",
+            "acme/ci/api-cli",
+            "--label",
+            "v1",
+            "--out",
+            "x",
+        ],
+    ] {
+        let r = run(&server, &dir, &args);
+        assert_eq!(r.code, 1, "{args:?}: {}", r.stderr);
+    }
+    assert!(server.requests().is_empty());
+}

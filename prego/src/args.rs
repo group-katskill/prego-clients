@@ -793,8 +793,8 @@ fn parse_build(
     use crate::build::Selector;
     let o = Opt { opts };
     let usage =
-        "usage: prego build push <stream> <file>... | get <stream> <selector> | list <stream> | \
-                 promote <stream> <build-id>|--commit <sha> <label> (see prego --help)";
+        "usage: prego build push <stream> <file>... | get <stream> <selector> | \
+                 show <stream> <selector> | list <stream> | promote <stream> <build-id>|--commit <sha> <label> (see prego --help)";
     let selector = |id: Option<&str>| {
         Selector::from_parts(
             id,
@@ -833,6 +833,17 @@ fn parse_build(
                 selector: selector(rest.first().copied())?,
                 out: o.one("--out")?,
                 no_verify: flag("--no-verify"),
+            }
+        }
+        ["show", s, rest @ ..] if rest.len() <= 1 => {
+            allow(
+                &["--commit", "--run", "--label", "--ref"],
+                &["--latest", "--json"],
+            )?;
+            BuildCommand::Show {
+                stream: s.to_string(),
+                selector: selector(rest.first().copied())?,
+                json: flag("--json"),
             }
         }
         ["list", s] => {

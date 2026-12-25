@@ -46,6 +46,38 @@ prego build get acme/ci/api-cli --latest --ref refs/heads/main
   file list. It does not replace a file that exists. `--no-verify` turns the check off.
 - Prego gives each file through a storage link that lasts 60 seconds. `prego` follows it without the token.
 
+## Check a build without a download
+
+From prego 1.9.0. `show` takes the same selectors as `get`, and downloads nothing.
+
+```sh
+prego build show acme/ci/api-cli --label v1.4.0
+prego build show acme/ci/api-cli --commit "$GITHUB_SHA" --json
+```
+
+It prints the build ID, the label and the promoted state (or the expiry), the level, commit, ref, run, the
+attestation ID, and the sha256, size and name of each file. `--json` prints the answer of Prego as it is.
+
+| Exit code | What it means |
+| --- | --- |
+| `0` | The build is there. |
+| `3` | No build matches, or you have no grant for the stream. Prego does not say which. |
+| `1` | Another error (usage, token, network, or another answer from Prego). |
+
+A release job can skip a push that is already there:
+
+```sh
+set +e
+prego build show acme/ci/api-cli --label "$TAG" > /dev/null
+rc=$?
+set -e
+case $rc in
+  0) echo "build $TAG is already there" ;;
+  3) prego build push acme/ci/api-cli dist/* --promote "$TAG" --release-url "$RELEASE_URL" ;;
+  *) exit $rc ;;
+esac
+```
+
 ## List and promote
 
 ```sh

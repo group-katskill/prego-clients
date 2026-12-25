@@ -1,4 +1,4 @@
-//! `prego build push|get|list|promote` on the routes of api.md section 16 (ADR-0066).
+//! `prego build push|get|show|list|promote` on the routes of api.md section 16 (ADR-0066).
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -42,7 +42,15 @@ pub enum BuildCommand {
         selector: Selector,
         label: String,
     },
+    Show {
+        stream: String,
+        selector: Selector,
+        json: bool,
+    },
 }
+
+/// The exit code of `prego build show` when no build matches (or there is no grant for it).
+pub const EXIT_NOT_FOUND: i32 = 3;
 
 /// `<tenant>/<stream>` or `<tenant>/<namespace>/<stream>`.
 fn stream_ref(s: &str) -> Result<SnipRef, String> {
@@ -142,6 +150,27 @@ pub fn run(globals: &[&str], c: &BuildCommand, env: &dyn Env) -> Result<(), Stri
                 println!("{answer:#}");
             } else {
                 print!("{}", list_text(&answer));
+            }
+            Ok(())
+        }
+        BuildCommand::Show {
+            stream,
+            selector,
+            json,
+        } => {
+            let r = stream_ref(stream)?;
+            let api = api(globals, &r.tenant, env)?;
+            match show(&api, &r, selector)? {
+                Some(b) if *json => println!("{b:#}"),
+                Some(b) => print!("{}", show_text(&r, &b)),
+                None => {
+                    eprintln!(
+                        "prego: {} ({}): no such build, or you have no grant for it",
+                        long(&r),
+                        selector_text(selector)
+                    );
+                    std::process::exit(EXIT_NOT_FOUND);
+                }
             }
             Ok(())
         }
@@ -357,6 +386,72 @@ fn lookup(api: &Api, r: &SnipRef, s: &Selector) -> Result<Value, String> {
     let what = format!("a build of {}", long(r));
     api.get_json(&format!("{}/lookup?{}", base(r), selector_query(s)), &what)
         .map(|(_, v)| v)
+}
+
+/// The build that the selector chooses, or `None` on `404`. Nothing is downloaded.
+fn show(api: &Api, r: &SnipRef, s: &Selector) -> Result<Option<Value>, String> {
+    let what = format!("a build of {}", long(r));
+    let path = format!("{}/lookup?{}", base(r), selector_query(s));
+    let (res, body) = api.get_bytes(&path, "application/json", crate::snippet::MAX_JSON)?;
+    match res.status {
+        200 => Ok(Some(crate::snippet::parse_json(&body, &what)?)),
+        404 => Ok(None),
+        _ => Err(api_error(&res, &what)),
+    }
+}
+
+/// The selector in words, for messages.
+fn selector_text(s: &Selector) -> String {
+    match s {
+        Selector::Id(i) => i.clone(),
+        Selector::Commit(c) => format!("commit {c}"),
+        Selector::Run(r) => format!("run {r}"),
+        Selector::Version(v) => format!("label {v}"),
+        Selector::Latest { git_ref: None } => "latest".into(),
+        Selector::Latest { git_ref: Some(g) } => format!("latest of {g}"),
+    }
+}
+
+/// The text of `prego build show`: the build, then one line per file (sha256, size, name).
+fn show_text(r: &SnipRef, b: &Value) -> String {
+    let opt = |k: &str| match &b[k] {
+        Value::Null => "-".to_string(),
+        v => text(v),
+    };
+    let mut out = format!("{} {}\n", long(r), text(&b["id"]));
+    let state = if b["promoted"] == true {
+        format!("promoted as {} at {}", opt("label"), opt("promoted_at"))
+    } else {
+        format!("not promoted, expires {}", opt("expires_at"))
+    };
+    for (k, v) in [
+        ("label", opt("label")),
+        ("state", state),
+        ("level", opt("level")),
+        ("commit", opt("commit")),
+        ("ref", opt("ref")),
+        ("run", opt("run")),
+        ("created", opt("created_at")),
+        ("release", opt("release_url")),
+        ("attestation", opt("attestation_id")),
+    ] {
+        out.push_str(&format!("  {k:<12} {v}\n"));
+    }
+    out.push_str(&format!(
+        "  {:<12} {}, {} bytes\n",
+        "files",
+        opt("file_count"),
+        opt("total_bytes")
+    ));
+    for f in b["files"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "    {}  {:>12}  {}\n",
+            text(&f["sha256"]),
+            text(&f["size"]),
+            text(&f["name"])
+        ));
+    }
+    out
 }
 
 /// The target of a download redirect: a path on the same host, or an `https://` link (`http://` only when the
