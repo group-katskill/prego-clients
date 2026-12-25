@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
+Version 1.9.0 (minor) with `prego-auth` 1.9.0.
+
 ### Changed
 
 - With `prego-auth`: the token exchange can take 30 s, not 10 s, and after `503` with `Retry-After` (a busy

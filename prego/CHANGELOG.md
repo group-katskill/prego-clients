@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
+Version 1.9.0 (minor): `prego build show`, and the waits for a busy registry database.
+
 ### Added
 
 - `prego build show <stream> <build-id>|--commit|--run|--label|--latest [--ref] [--json]`: check one build with
