@@ -239,6 +239,11 @@ Commands:
                                   download the files of one build to a folder (default .) and check the
                                   sha256 of each file against the build's file list. An existing file
                                   is not replaced
+  build show <stream> <build-id>|--commit <sha>|--run <id>|--label <label>|--latest [--ref <ref>] [--json]
+                                  check one build without a download: the ID, label, promoted state,
+                                  commit, ref, attestation, and the sha256, size and name of each file.
+                                  Exit codes: 0 found; 3 no such build (or no grant), so a CI job can
+                                  skip a push that is already there; 1 another error
   build list <stream> [--commit <sha>] [--ref <ref>] [--run <id>] [--promoted] [--limit <n>] [--json]
                                   list builds, newest first, with the level, commit, ref, and the label
                                   or the expiry

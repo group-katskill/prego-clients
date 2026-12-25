@@ -650,12 +650,16 @@ default 30) unless it is promoted with a label.
 prego build push acme/ci/api-cli dist/* --promote "$TAG" --release-url "$RELEASE_URL"   # a release
 prego build push acme/ci/api-test-reports reports/junit.xml --expires-in 7                # CI output
 prego build get acme/ci/api-cli --commit "$GITHUB_SHA" --out dist
+prego build show acme/ci/api-cli --label "$TAG"        # check only (from 1.9.0): exit 0 found, 3 not found
 prego build list acme/ci/api-cli --promoted
 prego build promote acme/ci/api-cli v1.4.0 --commit 9f2c1ab
 ```
 
 - Each file is sent in parts of at most 95 MiB, with its sha256; Prego checks it again. `get` checks the sha256 of
   each file and does not replace a file that exists.
+- `show` checks one build and downloads nothing: the ID, label, promoted state, commit, attestation, and the
+  sha256 and size of each file (`--json` for scripts). It exits with 3 when no build matches, so a CI job can skip
+  a push that is already there.
 - CI and SPIFFE identities can upload. People and API keys can upload only when the namespace allows it.
 - Prego does not mirror GitHub or GitLab releases: the release job pushes its files, and `--release-url` links the
   build to the forge release.

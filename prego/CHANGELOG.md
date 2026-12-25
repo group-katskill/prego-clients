@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `prego build show <stream> <build-id>|--commit|--run|--label|--latest [--ref] [--json]`: check one build with
+  `GET .../{stream}/lookup` and download nothing. It prints the build ID, label, promoted state or expiry, level,
+  commit, ref, run, attestation ID, and the sha256, size and name of each file. `--json` prints the answer as it is.
+  Exit codes: 0 found, 3 no such build (or no grant), 1 another error.
+
 ### Changed
 
 - A busy registry database (`503` with `Retry-After`, registry 1.44.1): every read (`GET`, `HEAD`) and the token
