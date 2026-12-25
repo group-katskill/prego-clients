@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- A busy registry database (`503` with `Retry-After`, registry 1.44.1): every read (`GET`, `HEAD`) and the token
+  exchange is tried again after `Retry-After` (at most 30 s), at most two times, with one line on stderr. A write
+  (publish, push, delete, tag) is not sent again by itself. After the last try, `prego` shows the message of the
+  registry. Control requests can take 30 s, not 10 s, so `prego` no longer gives up before the registry answers.
+- `prego oci push`, `prego adapter push`, `prego go publish` and the other commands with their own retry loop do not
+  send a read again a second time on top of that, and wait for `Retry-After` of a `503` when they send a part again.
+
 ## [1.8.0] - 2026-12-17
 
 Version 1.8.0 (minor): `prego sbom` and `prego vuln` for SBOMs and vulnerability reports (ADR-0071), with

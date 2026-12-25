@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- With `prego-auth`: the token exchange can take 30 s, not 10 s, and after `503` with `Retry-After` (a busy
+  registry database) it waits for that time (at most 30 s) before it tries again.
+
 ## [1.8.0] - 2026-12-17
 
 Version 1.8.0 (minor) with `prego-auth` 1.8.0. No change in `docker-credential-prego`.

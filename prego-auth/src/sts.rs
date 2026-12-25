@@ -6,14 +6,15 @@ use serde::Deserialize;
 
 use crate::config::Config;
 use crate::error::Error;
-use crate::http::{Http, Response};
+use crate::http::{jitter, Http, Response};
 use crate::jwt;
 use crate::secret::Secret;
 use crate::sources::SubjectToken;
 
 /// The `grant_type` for token exchange.
 pub const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
-/// Wait times before retry 1 and retry 2.
+/// Wait times before retry 1 and retry 2. A `503` with `Retry-After` (a busy database) waits for
+/// `Retry-After` in its place (at most [`crate::http::MAX_BUSY_WAIT`]).
 pub const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
 
 /// The cache margin is at most this many seconds.
@@ -118,6 +119,17 @@ struct Failure {
     error_description: Option<String>,
 }
 
+/// The error code and text of a refused request: the OAuth shape (`error`, `error_description`), or the
+/// shape of the api host (`error.code`, `error.message`), for example `503 d1_busy`.
+fn failure(body: &str) -> (Option<String>, Option<String>) {
+    if let Ok(f) = serde_json::from_str::<Failure>(body) {
+        return (f.error, f.error_description);
+    }
+    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let text = |k: &str| v["error"][k].as_str().map(str::to_string);
+    (text("code"), text("message"))
+}
+
 /// Exchanges `subject` for a registry token. Retries on network errors and `5xx`, and after a `429` waits
 /// for `Retry-After` (at most 60 s, plus a little jitter) up to two times.
 ///
@@ -162,7 +174,7 @@ pub fn exchange(
 }
 
 fn error_code(res: &Response) -> Option<String> {
-    serde_json::from_str::<Failure>(&res.body).ok()?.error
+    failure(&res.body).0
 }
 
 /// [`send_with_retry`], and after a `429` a wait for `Retry-After` (at most [`MAX_RETRY_AFTER`], plus up to
@@ -183,17 +195,11 @@ pub fn send_rate_limited(
     }
 }
 
-/// 0 to 499 ms from the clock, so that parallel jobs do not retry at the same moment.
-fn jitter() -> Duration {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
-    Duration::from_millis(u64::from(nanos % 500))
-}
-
-/// Calls `send` up to 3 times. Retries only on `Err` (network) and `5xx`.
+/// Calls `send` up to 3 times. Retries only on `Err` (network) and `5xx`. Before a retry it waits for
+/// [`RETRY_DELAYS`], or after a `503` with `Retry-After` for that time (at most
+/// [`crate::http::MAX_BUSY_WAIT`], plus up to 500 ms of jitter), and tells the person on stderr.
+///
+/// Use it only for requests that are safe to send again: the token exchange and token reads.
 pub fn send_with_retry(
     mut send: impl FnMut() -> Result<Response, String>,
     sleep: &dyn Fn(Duration),
@@ -208,7 +214,23 @@ pub fn send_with_retry(
         if !retry || attempt == RETRY_DELAYS.len() {
             return result.map_err(Error::Network);
         }
-        sleep(RETRY_DELAYS[attempt]);
+        let busy = match &result {
+            Ok(r) if r.status == 503 => r.retry_after,
+            _ => None,
+        };
+        match busy {
+            Some(s) => {
+                let wait = Duration::from_secs(s).min(crate::http::MAX_BUSY_WAIT);
+                eprintln!(
+                    "prego: the STS is busy (HTTP 503); trying again in {} s ({} of {})",
+                    wait.as_secs(),
+                    attempt + 1,
+                    RETRY_DELAYS.len()
+                );
+                sleep(wait + jitter());
+            }
+            None => sleep(RETRY_DELAYS[attempt]),
+        }
         attempt += 1;
     }
 }
@@ -227,11 +249,7 @@ pub fn parse_response(res: &Response, tenant: &str, now: i64) -> Result<Registry
         return Ok(RegistryToken::new(Secret::new(token), now, lifetime));
     }
 
-    let failure: Option<Failure> = serde_json::from_str(&res.body).ok();
-    let (code, description) = match failure {
-        Some(f) => (f.error, f.error_description),
-        None => (None, None),
-    };
+    let (code, description) = failure(&res.body);
     if code.as_deref() == Some("invalid_grant") {
         return Err(Error::Refused {
             tenant: tenant.to_string(),
@@ -435,6 +453,31 @@ mod tests {
             &|d| sleeps.borrow_mut().push(d),
         );
         (r, calls.into_inner(), sleeps.into_inner())
+    }
+
+    #[test]
+    fn a_busy_sts_waits_for_retry_after() {
+        let mut busy = resp(503, "");
+        busy.retry_after = Some(10);
+        let mut long = resp(503, "");
+        long.retry_after = Some(3600);
+        let (r, calls, sleeps) = run(vec![Ok(busy), Ok(long), Ok(resp(200, "ok"))]);
+        assert_eq!(r.unwrap().body, "ok");
+        assert_eq!(calls, 3);
+        // Retry-After plus up to 500 ms of jitter, at most MAX_BUSY_WAIT.
+        let max = crate::http::MAX_BUSY_WAIT;
+        assert!(sleeps[0] >= Duration::from_secs(10) && sleeps[0] < Duration::from_millis(10_500));
+        assert!(sleeps[1] >= max && sleeps[1] < max + Duration::from_millis(500));
+    }
+
+    #[test]
+    fn shows_the_message_of_the_api_host_shape() {
+        let body = r#"{"error":{"code":"d1_busy","message":"The database did not answer in time. Try again.","request_id":"r1"}}"#;
+        let e = parse_response(&resp(503, body), "acme", 0).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "prego: the STS returned HTTP 503 (d1_busy): The database did not answer in time. Try again."
+        );
     }
 
     #[test]

@@ -458,10 +458,22 @@ fn call(
                 eprintln!("prego: the registry asks to wait {wait} s (429)");
                 sleep(Duration::from_secs(wait));
             }
-            Ok(r) if r.status >= 500 && retry && errors < RETRY_5XX => {
+            // A GET or HEAD that got 503 with Retry-After was already sent again by the HTTP client.
+            Ok(r)
+                if r.status >= 500
+                    && retry
+                    && errors < RETRY_5XX
+                    && !prego_auth::http::busy_retried(method, &r) =>
+            {
                 errors += 1;
-                eprintln!("prego: {method} got {}; trying again", r.status);
-                sleep(Duration::from_secs(2 * errors as u64));
+                let wait = Duration::from_secs(2 * errors as u64);
+                let wait = prego_auth::http::busy_wait(&r).map_or(wait, |w| w.max(wait));
+                eprintln!(
+                    "prego: {method} got {}; trying again in {} s",
+                    r.status,
+                    wait.as_secs()
+                );
+                sleep(wait);
             }
             Ok(r) => return Ok(r),
             Err(e) if retry && errors < RETRY_5XX => {

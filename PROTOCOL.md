@@ -255,8 +255,10 @@ The audience is `prego.k8skill.com` unless the user sets another one (`--audienc
 
 `cargo-credential-prego` does these things. Other clients should do the same.
 
-- Timeout of 10 s for each HTTP request.
-- Retry 2 times on network errors and on `5xx`, after 250 ms and then 1 s. No retry on `4xx`.
+- Timeout of 30 s for each HTTP request, and 10 s to open the connection. The registry can wait up to about 14.5 s
+  for a busy database before it answers (registry 1.44.1), so a shorter timeout gives up too early.
+- Retry 2 times on network errors and on `5xx`, after 250 ms and then 1 s. After a `503` with `Retry-After` (a busy
+  database, code `d1_busy`), wait for `Retry-After` (at most 30 s) in place of these times. No retry on `4xx`.
 - Do not follow HTTP redirects. A redirect could send the subject token to another host.
 - Send subject tokens only over `https`. Plain `http` only to `localhost`, `127.0.0.1` or `[::1]`, for
   local tests.

@@ -12,7 +12,7 @@ pub(crate) fn fetch(socket: &str, audience: &str) -> Result<Secret, String> {
         .build()
         .map_err(|e| format!("cannot start the async runtime: {e}"))?;
     let result = rt.block_on(async {
-        tokio::time::timeout(crate::http::TIMEOUT, async {
+        tokio::time::timeout(crate::http::CONNECT_TIMEOUT, async {
             let client = WorkloadApiClient::connect_to(socket).await?;
             client.fetch_jwt_token([audience], None).await
         })

@@ -867,3 +867,86 @@ fn attach_an_openvex_document() {
     assert!(r.stderr.contains("not an OpenVEX document"), "{}", r.stderr);
     assert_eq!(server.requests().len(), 2);
 }
+
+/// A `503 d1_busy` with `Retry-After` (registry 1.44.1). `0` keeps the test fast.
+fn d1_busy(retry_after: &str) -> MockResponse {
+    MockResponse::json(
+        503,
+        &json!({"error": {"code": "d1_busy", "message": "The database did not answer in time. Try again.",
+                          "request_id": "req_1"}})
+        .to_string(),
+    )
+    .with_header("Retry-After", retry_after)
+}
+
+#[test]
+fn a_busy_database_is_tried_again_for_the_token_and_a_read() {
+    let dir = TempDir::new("prego-sbom-busy");
+    let server = MockServer::start(vec![
+        d1_busy("0"),
+        sts_ok(),
+        d1_busy("0"),
+        MockResponse::json(200, &json!({"items": [], "next": null}).to_string()),
+    ]);
+    let r = run(&server, &dir, &["sbom", "list", "acme"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 4);
+    assert_eq!(reqs[1].target, reqs[0].target);
+    assert_eq!(reqs[3].target, "/v1/sbom/acme/default?limit=100");
+    assert!(
+        r.stderr
+            .contains("the STS is busy (HTTP 503); trying again in 0 s (1 of 2)"),
+        "{}",
+        r.stderr
+    );
+    assert!(
+        r.stderr
+            .contains("is busy (HTTP 503); trying again in 0 s (1 of 2)"),
+        "{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn a_busy_database_shows_the_registry_message_after_the_last_try() {
+    let dir = TempDir::new("prego-sbom-busy-end");
+    let server = MockServer::start(vec![sts_ok(), d1_busy("0"), d1_busy("0"), d1_busy("0")]);
+    let r = run(&server, &dir, &["sbom", "list", "acme"]);
+    assert_ne!(r.code, 0);
+    assert_eq!(server.requests().len(), 4);
+    assert!(
+        r.stderr
+            .contains("503 d1_busy: The database did not answer in time. Try again."),
+        "{}",
+        r.stderr
+    );
+    assert!(!r.stderr.contains("network"), "{}", r.stderr);
+}
+
+#[test]
+fn a_busy_database_is_not_tried_again_for_an_upload() {
+    let dir = TempDir::new("prego-sbom-busy-push");
+    std::fs::write(dir.join("core.cdx.json"), CDX).unwrap();
+    let server = MockServer::start(vec![sts_ok(), d1_busy("0")]);
+    let r = run(
+        &server,
+        &dir,
+        &[
+            "sbom",
+            "push",
+            "core.cdx.json",
+            "acme/core@1.4.0",
+            "--subject",
+            "cargo:default/core@1.4.0",
+        ],
+    );
+    assert_ne!(r.code, 0);
+    assert_eq!(server.requests().len(), 2);
+    assert!(
+        r.stderr
+            .contains("The database did not answer in time. Try again."),
+        "{}",
+        r.stderr
+    );
+}

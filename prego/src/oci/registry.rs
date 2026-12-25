@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{Seek, Write};
 use std::time::{Duration, Instant};
 
-use prego_auth::http::{close_read_timeout, Body, FullResponse, Http};
+use prego_auth::http::{busy_retried, busy_wait, close_read_timeout, Body, FullResponse, Http};
 use prego_auth::oci::{check_challenge_realm, RealmTokens};
 use prego_auth::{Config, SubjectToken};
 use serde_json::Value;
@@ -540,8 +540,16 @@ impl<'a> Registry<'a> {
                     throttled += 1;
                     (self.sleep)(retry_after(&r));
                 }
-                Ok(r) if r.status >= 500 && retry && transient < RETRY_DELAYS.len() => {
-                    (self.sleep)(RETRY_DELAYS[transient]);
+                // A GET or HEAD that got 503 with Retry-After was already sent again by the HTTP client.
+                Ok(r)
+                    if r.status >= 500
+                        && retry
+                        && transient < RETRY_DELAYS.len()
+                        && !busy_retried(method, &r) =>
+                {
+                    let wait = busy_wait(&r)
+                        .map_or(RETRY_DELAYS[transient], |w| w.max(RETRY_DELAYS[transient]));
+                    (self.sleep)(wait);
                     transient += 1;
                 }
                 Err(_) if retry && transient < RETRY_DELAYS.len() => {
