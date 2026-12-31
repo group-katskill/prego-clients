@@ -65,6 +65,7 @@
               <li><a href="#a2a">A2A Agent Cards</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/apispec">API specs (OpenAPI, GraphQL)</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/build">Build artifacts</a></li>
+              <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/tfmodules">OpenTofu and Terraform modules</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/sbom">SBOMs</a></li>
               <li><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/vuln-report">Vulnerability reports</a></li>
             </ul>
@@ -142,6 +143,7 @@
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/a2a">A2A Agent Cards</a></td><td><code>prego a2a</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/apispec">API specs (OpenAPI, GraphQL)</a></td><td><code>prego apispec</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/build">Build artifacts</a></td><td><code>prego build</code></td><td>Trial, Indie, Org, Publisher</td></tr>
+                  <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/tfmodules">OpenTofu and Terraform modules</a> (registry 1.46.0, not in production yet)</td><td><code>prego tf</code>, <code>terraform-credentials-prego</code></td><td>Trial, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/sbom">SBOMs</a></td><td><code>prego sbom</code></td><td>Trial, Indie, Org, Publisher</td></tr>
                   <tr><td><a href="https://github.com/group-katskill/prego-clients/tree/main/artifact-types/vuln-report">Vulnerability reports</a></td><td><code>prego vuln</code></td><td>Trial, Indie, Org, Publisher</td></tr>
               </tbody>
@@ -689,6 +691,10 @@ model = PeftModel.from_pretrained(base, "./adapters/support-bot")</code></pre>
             <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/build/quickstart.md">Build artifacts</a></h3>
               <p>From 1.5.0: <code>prego build</code> pushes CI build output with a publish attestation, finds it by commit, run or label, and promotes a release. From 1.9.0, <code>prego build show</code> checks a build without a download.</p>
+            </li>
+            <li class="card">
+              <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/tfmodules/quickstart.md">OpenTofu and Terraform modules</a></h3>
+              <p>Next release, with registry 1.46.0: <code>prego tf publish</code> packs a module folder as a reproducible archive and publishes a version; <code>prego tf token</code> and the credentials helper <code>terraform-credentials-prego</code> sign in <code>tofu init</code> and <code>terraform init</code>. Not in production yet.</p>
             </li>
             <li class="card">
               <h3><a href="https://github.com/group-katskill/prego-clients/blob/main/artifact-types/sbom/quickstart.md">SBOMs</a></h3>

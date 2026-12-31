@@ -1,0 +1,29 @@
+[package]
+name = "terraform-credentials-prego"
+version = "1.9.0"
+description = "Credentials helper for OpenTofu and Terraform with the Prego by KatSkill module registry: short registry tokens from the prego sign-in, an API key or a machine identity."
+readme = "README.md"
+keywords = ["opentofu", "terraform", "credentials", "prego", "registry"]
+categories = ["command-line-utilities", "authentication"]
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[features]
+default = ["spiffe", "session"]
+# SPIFFE Workload API source.
+spiffe = ["prego-auth/spiffe"]
+# Device session of `prego login`, in the OS keychain or the kernel keyring.
+session = ["prego-auth/session"]
+
+[dependencies]
+prego-auth = { version = "1.9.0", path = "../prego-auth", default-features = false }
+serde_json = "1"
+# The name of the token cache file: a hash of the settings, so that no setting shows in the name.
+sha2 = "0.10"
+
+[dev-dependencies]
+prego-auth = { version = "1.9.0", path = "../prego-auth", default-features = false, features = ["test-support"] }

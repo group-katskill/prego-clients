@@ -19,6 +19,7 @@ and where the examples are.
 | [A2A Agent Cards](a2a/) | `prego a2a` | Trial, Indie, Org, Publisher |
 | [API specs (OpenAPI, GraphQL)](apispec/) | `prego apispec` | Trial, Indie, Org, Publisher |
 | [Build artifacts](build/) | `prego build` | Trial, Indie, Org, Publisher |
+| [OpenTofu and Terraform modules](tfmodules/) (registry 1.46.0, not in production yet) | `tofu` and `terraform`, with `prego tf` and `terraform-credentials-prego` | Trial, Org, Publisher |
 | [SBOMs](sbom/) | `prego sbom` | Trial, Indie, Org, Publisher |
 | [Vulnerability reports](vuln-report/) | `prego vuln` | Trial, Indie, Org, Publisher |
 

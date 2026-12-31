@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["prego-auth", "cargo-credential-prego", "docker-credential-prego", "prego"]
+members = ["prego-auth", "cargo-credential-prego", "docker-credential-prego", "terraform-credentials-prego", "prego"]
 
 [workspace.package]
 edition = "2021"

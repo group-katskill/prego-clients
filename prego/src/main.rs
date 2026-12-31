@@ -22,6 +22,7 @@ mod setup;
 mod sign;
 mod snippet;
 mod sqlite;
+mod tf;
 mod token;
 #[cfg(test)]
 mod vectors_tests;
@@ -324,6 +325,22 @@ Commands:
   vuln vex <file> <ref>@<sbom-version>
                                   attach an OpenVEX or CSAF VEX document to the report. Its statements
                                   set the status of matching findings in every scan, also later ones
+  tf publish <dir> --version X.Y.Z [--namespace <ns>] [--name <name> --system <system>] [--host <host>]
+             [--out <file>] [--dry-run]
+                                  publish an OpenTofu or Terraform module (ADR-0076; Org, Publisher and
+                                  Trial plans). The folder is packed as a reproducible .tar.gz (sorted
+                                  paths, fixed time and owner, modes 0644 or 0755), without .terraform/,
+                                  .git/ and *.tfstate* files; symbolic links are refused. At most 10,000
+                                  files and 64 MiB. Without --name and --system, the folder name
+                                  terraform-<system>-<name> gives them. --namespace defaults to default.
+                                  Prints the source line <host>/<tenant>_<namespace>/<name>/<system>.
+                                  A version does not change: a second publish of it is refused.
+                                  --dry-run packs and prints, and sends nothing; --out also writes the
+                                  archive. Needs publish
+  tf token [--host <host>]        print a registry token for the module host (default
+                                  tf.prego.k8skill.com, or PREGO_TF_HOST), for CI:
+                                  export TF_TOKEN_tf_prego_k8skill_com=\"$(prego tf token)\". People can
+                                  use the credentials helper terraform-credentials-prego instead
   verify <type>:<tenant>/<namespace>/<name>[@<version>] [--repository <owner/repo>] [--ref <ref>]
          [--sha <commit>] [--level ci_source|workload|person|api_key] [--hosted-runner] [--no-content]
          [--keys <file>] [--registry <host>] [--kind publish|promote] [--json]
@@ -573,6 +590,7 @@ fn main() {
                 Command::Build(c) => build::commands::run(&globals, &c, &env),
                 Command::Apispec(c) => apispec::run(&globals, &c, &env),
                 Command::Sbom(c) => sbom::run(&globals, &c, &env),
+                Command::Tf(c) => tf::run(&globals, &c, &env),
                 Command::Vuln(c) => sbom::vuln::run(&globals, &c, &env),
                 Command::Verify(c) => match verify::run(&globals, &c, &env) {
                     Ok(code) => std::process::exit(code),

@@ -1,11 +1,12 @@
 #!/bin/sh
-# Installs the Prego client tools: cargo-credential-prego, docker-credential-prego and prego.
+# Installs the Prego client tools: cargo-credential-prego, docker-credential-prego, terraform-credentials-prego and
+# prego.
 #
 #   curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
 #   sh install.sh [--version X.Y.Z or X.Y.Z-rc.N] [--dir DIR]
 #
 # It downloads the release archive for this machine from GitHub, checks its SHA-256 sum, and copies the
-# three binaries to DIR (default: $PREGO_INSTALL_DIR, else ~/.local/bin). It needs curl, tar, and
+# four binaries to DIR (default: $PREGO_INSTALL_DIR, else ~/.local/bin). It needs curl, tar, and
 # sha256sum or shasum. It never uses sudo. Target: Linux x86_64 (Linux arm64 and macOS come after the 2.0 release).
 #
 # The SHA-256 check shows that the download is complete, not who made it. To check the origin too (0.3.0 and
@@ -19,7 +20,9 @@
 set -eu
 
 REPO="https://github.com/group-katskill/prego-clients"
-BINARIES="cargo-credential-prego docker-credential-prego prego"
+BINARIES="cargo-credential-prego docker-credential-prego terraform-credentials-prego prego"
+# Binaries that older releases do not have: skipped with a note when the archive has no copy.
+OPTIONAL="terraform-credentials-prego"
 
 version="${PREGO_VERSION:-}"
 dir="${PREGO_INSTALL_DIR:-${HOME:-}/.local/bin}"
@@ -86,12 +89,16 @@ curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/$archive.sha256" "$base/$archive.
 echo "SHA-256 sum is correct"
 
 mkdir -p "$tmp/x"
-# shellcheck disable=SC2086 # BINARIES is a word list
-tar -xzf "$tmp/$archive" -C "$tmp/x" $BINARIES
+tar -xzf "$tmp/$archive" -C "$tmp/x"
 
 mkdir -p "$dir"
 for bin in $BINARIES; do
-  [ -f "$tmp/x/$bin" ] || fail "$bin is not in $archive"
+  if [ ! -f "$tmp/x/$bin" ]; then
+    case " $OPTIONAL " in
+      *" $bin "*) echo "$bin is not in this release (${version:-latest}); skipped"; continue ;;
+    esac
+    fail "$bin is not in $archive"
+  fi
   cp "$tmp/x/$bin" "$dir/$bin.tmp.$$"
   chmod 0755 "$dir/$bin.tmp.$$"
   mv -f "$dir/$bin.tmp.$$" "$dir/$bin"

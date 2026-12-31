@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- OpenTofu and Terraform modules (ADR-0076; registry 1.46.0, not in production yet): the new crate
+  `terraform-credentials-prego` in the workspace, `artifact-types/tfmodules/` (README, quickstart, a GitHub publish
+  job and a GitLab `tofu init` job), a README section, rows in the type tables and a site card.
+- Release: `terraform-credentials-prego` in the Linux archives, its own archive and its SBOM. `install.sh` installs
+  it, and skips it with a note for an older release that does not have it (`--version`).
+
 ## [1.9.0] - 2026-12-25
 
 Version 1.9.0 (minor): `prego build show`, and the clients wait for a busy registry database (`503` with
