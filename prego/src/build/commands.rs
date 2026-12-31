@@ -541,6 +541,29 @@ fn fetch_file(
     }
 }
 
+/// For `prego verify build:... --label <label>`: the ID of the build with this label. Nothing is downloaded.
+pub(crate) fn build_id_for_label(
+    globals: &[&str],
+    env: &dyn Env,
+    stream: &str,
+    label: &str,
+) -> Result<String, String> {
+    let r = stream_ref(stream)?;
+    let api = api(globals, &r.tenant, env)?;
+    let sel = Selector::Version(label.to_string());
+    match show(&api, &r, &sel)? {
+        Some(b) if !text(&b["id"]).is_empty() => Ok(text(&b["id"])),
+        Some(_) => Err(format!(
+            "prego: {} (label {label}): the answer has no build ID",
+            long(&r)
+        )),
+        None => Err(format!(
+            "prego: {} (label {label}): no such build, or you have no grant for it",
+            long(&r)
+        )),
+    }
+}
+
 /// For `prego verify build:...`: the build (by ID, or the latest when `id` is `None`) and the sha256 of each of
 /// its files, computed here from a download (nothing is written to disk).
 pub(crate) fn hashed_build(

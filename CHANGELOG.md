@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   job and a GitLab `tofu init` job), a README section, rows in the type tables and a site card.
 - Release: `terraform-credentials-prego` in the Linux archives, its own archive and its SBOM. `install.sh` installs
   it, and skips it with a note for an older release that does not have it (`--version`).
+- `prego verify build:... --label <label>` in the README and in the Build artifacts quickstart (new section
+  "Verify a build", with the publish and promote attestations and the exit codes).
 
 ## [1.9.0] - 2026-12-25
 

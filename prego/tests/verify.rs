@@ -1090,3 +1090,122 @@ fn build_files_publish_and_promote() {
     assert_eq!(r.code, 1, "{}", r.stderr);
     assert!(r.stderr.contains("predicate type"), "{}", r.stderr);
 }
+
+#[test]
+fn build_by_label_resolves_the_id_first() {
+    let s = Signer::new();
+    let (a, b) = (b"cli bytes".to_vec(), b"sums".to_vec());
+    let subjects = json!([
+        {"name": "api-cli.tar.gz", "digest": {"sha256": hex(&Sha256::digest(&a))}},
+        {"name": "SHA256SUMS", "digest": {"sha256": hex(&Sha256::digest(&b))}},
+    ]);
+    let mut promote = package_statement("build", "api-cli", "v1.4.0", subjects);
+    promote["predicateType"] = "https://prego.k8skill.com/attestation/promote/v1".into();
+    promote["predicate"]["version_id"] = "bld_1".into();
+    promote["predicate"]["publish_attestation_id"] = "att_01".into();
+    let s2 = &s;
+    let server = MockServer::start_with(move |base| {
+        let mut v = vec![
+            sts_ok(),
+            MockResponse::json(
+                200,
+                &json!({"id": "bld_1", "label": "v1.4.0", "files": []}).to_string(),
+            ),
+        ];
+        v.extend(build_content(base, &a, &b));
+        v.push(sts_ok());
+        v.push(attestation(s2.envelope(&promote)));
+        v.push(MockResponse::json(200, &s2.jwks()));
+        v
+    });
+    let r = run(
+        &server,
+        &[
+            "verify",
+            "build:acme/default/api-cli",
+            "--label",
+            "v1.4.0",
+            "--kind",
+            "promote",
+        ],
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stderr
+            .contains("build:acme/default/api-cli: label v1.4.0 is build bld_1"),
+        "{}",
+        r.stderr
+    );
+    assert!(
+        r.stderr
+            .contains("build:acme/default/api-cli@bld_1: verified"),
+        "{}",
+        r.stderr
+    );
+    let reqs = server.requests();
+    assert_eq!(
+        reqs[1].target,
+        "/v1/build/acme/default/api-cli/lookup?version=v1.4.0"
+    );
+    assert_eq!(
+        reqs[3].target,
+        "/v1/build/acme/default/api-cli/lookup?id=bld_1"
+    );
+    assert_eq!(
+        reqs[8].target,
+        "/v1/attestations/acme/default/build/api-cli/bld_1?kind=promote"
+    );
+}
+
+#[test]
+fn build_label_not_found_and_misuse() {
+    let server = MockServer::start(vec![
+        sts_ok(),
+        MockResponse::json(
+            404,
+            &json!({"error": {"code": "not_found", "message": "no build"}}).to_string(),
+        ),
+    ]);
+    let r = run(
+        &server,
+        &["verify", "build:acme/default/api-cli", "--label", "v9.9.9"],
+    );
+    assert_eq!(r.code, 2, "{}", r.stderr);
+    assert!(
+        r.stderr
+            .contains("(label v9.9.9): no such build, or you have no grant for it"),
+        "{}",
+        r.stderr
+    );
+
+    let none = MockServer::start(vec![]);
+    for (args, want) in [
+        (
+            vec![
+                "verify",
+                "build:acme/default/api-cli@bld_1",
+                "--label",
+                "v1",
+            ],
+            "not both",
+        ),
+        (
+            vec!["verify", "snippet:acme/default/s", "--label", "v1"],
+            "--label applies to build artifacts only",
+        ),
+        (
+            vec![
+                "verify",
+                "build:acme/default/api-cli",
+                "--label",
+                "bad label",
+            ],
+            "bad label",
+        ),
+    ] {
+        let r = run(&none, &args);
+        assert_eq!(r.code, 2, "{args:?}: {}", r.stderr);
+        assert!(r.stderr.contains(want), "{args:?}: {}", r.stderr);
+    }
+    assert!(none.requests().is_empty());
+}

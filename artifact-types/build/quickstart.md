@@ -90,6 +90,23 @@ prego build promote acme/ci/api-cli v1.4.0 --commit "$GITHUB_SHA"
 A promote is one-way. A label is unique in the stream and does not move. In the console, "Keep" is the same as
 promote.
 
+## Verify a build
+
+`prego verify` checks the signed attestations of a build: the publish attestation (written at the push) and the
+promote attestation (written when the build got its label). It downloads each file, computes its sha256 in memory
+(nothing is written to disk) and compares it with the attestation.
+
+```sh
+prego verify build:acme/ci/api-cli@bld_01J...                        # publish attestation, by build ID
+prego verify build:acme/ci/api-cli --label v1.4.0                    # by label (from prego 1.10.0)
+prego verify build:acme/ci/api-cli --label v1.4.0 --kind promote --level ci_source
+```
+
+- `--label` finds the build ID first and prints it (`label v1.4.0 is build bld_...`). Give `@<build-id>` or
+  `--label`, not both. A label that does not exist, or a stream that you have no grant for, exits with `2`.
+- Exit codes: `0` verified; `1` a signature, version, digest or policy mismatch; `3` no attestation; `2` a usage or
+  network error.
+
 ## Errors
 
 | Message | What to do |
