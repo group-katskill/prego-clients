@@ -326,14 +326,16 @@ Commands:
                                   set the status of matching findings in every scan, also later ones
   verify <type>:<tenant>/<namespace>/<name>[@<version>] [--repository <owner/repo>] [--ref <ref>]
          [--sha <commit>] [--level ci_source|workload|person|api_key] [--hosted-runner] [--no-content]
-         [--keys <file>] [--registry <host>] [--kind publish|promote] [--json]
+         [--keys <file>] [--registry <host>] [--kind publish|promote] [--label <label>] [--json]
                                   check the publish attestation of a version: the Prego signature (keys
                                   from /.well-known/prego-attestation-keys.json, or --keys), that it names
                                   this version, and the content digest, recomputed from a download. Then
                                   print the facts: level, CI issuer, repository, ref, commit, run. Types:
                                   cargo, npm, go, python, oci, snippet, context, sqlite, key, a2a, rv,
-                                  apispec.
+                                  apispec, build.
                                   Without @<version>: the latest version. oci: @<tag> or @sha256:<hex>.
+                                  build: build:<t>/<ns>/<stream>@<build-id>, or --label <label> for the
+                                  build with that label; --kind promote checks the promote attestation.
                                   rv: rv:<t>/<ns>/<package>@<package-version>[#<n>], or the name
                                   _namespace, or rv:<t>/_tenant/_tenant. The options --repository, --ref,
                                   --sha, --level and --hosted-runner are a policy: each must match.

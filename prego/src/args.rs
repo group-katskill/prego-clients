@@ -587,7 +587,16 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         ["vuln", rest @ ..] => Command::Vuln(Box::new(parse_vuln(rest, &opts, &flag, &allow)?)),
         ["verify", r] => {
             allow(
-                &["--repository", "--ref", "--sha", "--level", "--keys", "--kind", "--registry"],
+                &[
+                    "--repository",
+                    "--ref",
+                    "--sha",
+                    "--level",
+                    "--keys",
+                    "--kind",
+                    "--registry",
+                    "--label",
+                ],
                 &["--hosted-runner", "--no-content", "--json"],
             )?;
             Command::Verify(Box::new(crate::verify::VerifyCommand {
@@ -604,11 +613,12 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 json: flag("--json"),
                 kind: one("--kind")?.unwrap_or_else(|| "publish".into()),
                 registry: one("--registry")?,
+                label: one("--label")?,
             }))
         }
         ["verify", ..] => {
             return Err("usage: prego verify <type>:<tenant>/<namespace>/<name>[@<version>] [--repository <r>] \
-                        [--ref <ref>] [--sha <commit>] [--level <level>] [--hosted-runner] [--no-content] [--json]"
+                        [--ref <ref>] [--sha <commit>] [--level <level>] [--hosted-runner] [--no-content] [--label <label>] [--json]"
                 .into())
         }
         [] => return Ok(Parsed::Help),

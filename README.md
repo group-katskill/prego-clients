@@ -606,12 +606,15 @@ workflow and the run. `prego verify` checks it.
 prego verify cargo:acme/default/payments@1.4.0
 prego verify npm:acme/default/@acme/hello --repository acme/hello --ref v1.2.0 --level ci_source --hosted-runner
 prego verify oci:acme/default/api@v1 --sha "$GITHUB_SHA" --json
+prego verify build:acme/ci/api-cli --label v1.4.0 --kind promote
 ```
 
 - It checks the Prego signature with the public keys at
   `https://api.prego.k8skill.com/.well-known/prego-attestation-keys.json` (or a local copy, `--keys <file>`), that
   the attestation names this version, and the content digest, which it computes from a download of the content.
 - `--repository`, `--ref`, `--sha`, `--level` and `--hosted-runner` are a policy: each one must match.
+- Build artifacts: give the build as `@<build-id>`, or `--label <label>` for the build with that label.
+  `--kind promote` checks the promote attestation instead of the publish attestation.
 - Python: each file of a release has its own attestation (the wheels and the sdist can come from different jobs).
   `prego verify` checks each file and prints its facts.
 - Exit codes: 0 verified; 1 a signature, version, digest or policy mismatch; 3 the version has no attestation
