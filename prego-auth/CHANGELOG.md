@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- `Cargo.lock`: zbus 6.6.0 to 6.11.1 (the Secret Service store on Linux), for RUSTSEC-2026-0724 (a message with an
+  unknown header field can cut the program off from D-Bus) and RUSTSEC-2026-0740 (one message can cut the program off
+  from D-Bus or use up its memory). No code change.
+
 ## [1.9.0] - 2026-12-25
 
 Version 1.9.0 (minor): a 30 s control timeout, the retry of reads after `503` with `Retry-After`, and new public
