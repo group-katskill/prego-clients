@@ -6,8 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+Version 1.10.0 (minor): OpenTofu and Terraform modules (ADR-0076, registry 1.46.0) and
+`prego verify build --label`. crates.io stays at 1.8.0.
+
+- Version 1.10.0 in all five crates, `Cargo.lock`, the README, the site, the consumer quickstart and the module
+  docs. The crates.io lines still say 1.8.0: a publish of 1.10.0 needs its own go.
+
 ### Added
 
+- OpenTofu and Terraform modules (ADR-0076; registry 1.46.0): the new crate
+  `terraform-credentials-prego` in the workspace, `artifact-types/tfmodules/` (README, quickstart, a GitHub publish
+  job and a GitLab `tofu init` job), a README section, rows in the type tables and a site card.
+- Release: `terraform-credentials-prego` in the Linux archives, its own archive and its SBOM. `install.sh` installs
+  it, and skips it with a note for an older release that does not have it (`--version`).
 - `prego verify build:... --label <label>` in the README and in the Build artifacts quickstart (new section
   "Verify a build", with the publish and promote attestations and the exit codes).
 

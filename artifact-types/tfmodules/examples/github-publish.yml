@@ -1,0 +1,37 @@
+# On a module tag (v1.2.0): publish the module folder to Prego with the version from the tag.
+# The job uses its own OIDC identity: no stored Prego secret. The version gets a publish attestation with the
+# repository, the tag ref, the commit and the run.
+name: publish-module
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      # The first prego release with `prego tf`.
+      PREGO_VERSION: "1.10.0"
+      PREGO_TARGET: x86_64-unknown-linux-musl
+      PREGO_TENANT: acme
+      PREGO_EDGE_CODE: k7mq
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Install prego and check the SHA-256 sum of the archive.
+      - name: Install prego
+        run: |
+          base="https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v${PREGO_VERSION}"
+          file="prego-${PREGO_TARGET}.tar.gz"
+          curl -fsSLO "${base}/${file}"
+          curl -fsSLO "${base}/${file}.sha256"
+          sha256sum -c "${file}.sha256"
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "${file}" -C "$HOME/.local/bin" prego
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Publish the module
+        run: |
+          prego tf publish . --version "${GITHUB_REF_NAME#v}" --namespace infra --name bastion --system aws

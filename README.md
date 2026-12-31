@@ -16,6 +16,7 @@ They serve every Prego type: see [Supported artifact types](#supported-artifact-
 | --- | --- | --- |
 | [`cargo-credential-prego`](cargo-credential-prego/) | binary | Cargo credential provider. Cargo runs it to get a registry token for a Prego registry. |
 | [`docker-credential-prego`](docker-credential-prego/) | binary | Docker credential helper. Docker, Podman, BuildKit, crane and ORAS run it to sign in to the Prego OCI registry. |
+| [`terraform-credentials-prego`](terraform-credentials-prego/) | binary | Credentials helper for OpenTofu and Terraform (next release). `tofu init` and `terraform init` run it to get a short token for the Prego module host. |
 | [`prego`](prego/) | binary | CLI: `prego token`, `prego whoami`, `prego setup cargo\|docker\|go`, `prego oci push`, and from 0.4.0 `prego go publish`, `prego go-auth` (GOAUTH) and `prego exec`, from 0.6.0 `prego setup npm` and `prego npm-env`, and from 0.7.0 `prego login`, `prego logout` and `prego status`. |
 | [`prego-auth`](prego-auth/) | library | Identity sources, the settings file and the STS exchange. All binaries use it. |
 
@@ -54,6 +55,7 @@ Prego hosts these types. The `prego` tools work with all of them. Each type has 
 | [A2A Agent Cards](artifact-types/a2a/) | `prego a2a` | Trial, Indie, Org, Publisher |
 | [API specs (OpenAPI, GraphQL)](artifact-types/apispec/) | `prego apispec` | Trial, Indie, Org, Publisher |
 | [Build artifacts](artifact-types/build/) | `prego build` | Trial, Indie, Org, Publisher |
+| [OpenTofu and Terraform modules](artifact-types/tfmodules/) (from prego 1.10.0, registry 1.46.0) | `tofu` and `terraform`, with `prego tf` and `terraform-credentials-prego` | Trial, Org, Publisher |
 | [SBOMs](artifact-types/sbom/) | `prego sbom` | Trial, Indie, Org, Publisher |
 | [Vulnerability reports](artifact-types/vuln-report/) | `prego vuln` | Trial, Indie, Org, Publisher |
 
@@ -149,7 +151,7 @@ SHA-256 sum of the download and never uses `sudo`:
 
 ```sh
 curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-sh install.sh                    # or: sh install.sh --version 1.9.0 --dir /usr/local/bin
+sh install.sh                    # or: sh install.sh --version 1.10.0 --dir /usr/local/bin
 ```
 
 Or from [crates.io](https://crates.io/crates/prego) with Cargo (all five crates are there at 1.8.0, with the alias
@@ -189,7 +191,7 @@ and the signature is in the public Sigstore transparency log. `SHA256SUMS.sigsto
 Check the signature, then the sums (cosign 3.0 or later):
 
 ```sh
-V=1.9.0
+V=1.10.0
 base=https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v$V
 curl -fsSLO "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json" \
   -O "$base/prego-clients-x86_64-unknown-linux-musl.tar.gz"
@@ -669,6 +671,29 @@ prego build promote acme/ci/api-cli v1.4.0 --commit 9f2c1ab
 
 The [Build artifacts quickstart](artifact-types/build/quickstart.md) has the selectors, the expiry, CI jobs and the
 errors.
+
+## OpenTofu and Terraform modules
+
+From prego 1.10.0 and registry 1.46.0 (ADR-0076). Modules on
+`tf.prego.k8skill.com`, with the module registry protocol of OpenTofu and Terraform. The address joins the tenant and
+the namespace with `_`: `tf.prego.k8skill.com/<tenant>_<namespace>/<name>/<system>`.
+
+```sh
+prego tf publish ./terraform-aws-bastion --version 1.2.0 --namespace infra   # prints the source line
+export TF_TOKEN_tf_prego_k8skill_com="$(prego tf token)"                    # CI: a short token for the host
+tofu init                                                                   # or: terraform init
+```
+
+- `prego tf publish` packs the folder as a reproducible `.tar.gz` (sorted paths, fixed time and owner), without
+  `.terraform/`, `.git/` and state files, and uploads it. A version does not change. At most 10,000 files and 64 MiB.
+- `prego tf token` gives a token for the whole host: Prego checks the grants on each request.
+- On a laptop, `terraform-credentials-prego` (a `credentials_helper "prego"` block in `~/.tofurc` or
+  `~/.terraformrc`) gives the tool a short token from the `prego login` session or an API key. It caches the token in
+  `$XDG_RUNTIME_DIR/prego/` (0600) and refuses `tofu login` and `terraform login`.
+- Org, Publisher and Trial can publish. Consumer reads through grants.
+
+The [modules quickstart](artifact-types/tfmodules/quickstart.md) has the address rules, CI jobs, the helper setup
+and the errors.
 
 ## SBOMs and vulnerability reports
 

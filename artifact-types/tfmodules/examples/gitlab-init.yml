@@ -1,0 +1,27 @@
+# Run `tofu init` (or `terraform init`) with modules from Prego. The job swaps its own ID token for a short Prego
+# registry token: no stored Prego secret. The token reads every module that the project has grants for.
+plan:
+  image: debian:stable-slim
+  id_tokens:
+    PREGO_ID_TOKEN:
+      aud: prego.k8skill.com
+  variables:
+    # The first prego release with `prego tf`.
+    PREGO_VERSION: "1.10.0"
+    PREGO_TARGET: x86_64-unknown-linux-musl
+    PREGO_TENANT: acme
+    PREGO_EDGE_CODE: k7mq
+  script:
+    - apt-get update -qq && apt-get install -y -qq curl ca-certificates
+    # Install prego from the release and check its SHA-256 sum.
+    - base="https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v${PREGO_VERSION}"
+    - file="prego-${PREGO_TARGET}.tar.gz"
+    - curl -fsSLO "${base}/${file}"
+    - curl -fsSLO "${base}/${file}.sha256"
+    - sha256sum -c "${file}.sha256"
+    - tar -xzf "${file}" prego
+    - install -m 0755 prego /usr/local/bin/
+    # Install OpenTofu (or Terraform) here, as your pipelines already do.
+    - export TF_TOKEN_tf_prego_k8skill_com="$(prego tf token)"
+    - tofu init
+    - tofu plan

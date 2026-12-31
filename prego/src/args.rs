@@ -129,6 +129,7 @@ pub enum Command {
     Apispec(Box<crate::apispec::ApispecCommand>),
     /// `prego sbom ...`.
     Sbom(Box<crate::sbom::SbomCommand>),
+    Tf(Box<crate::tf::TfCommand>),
     /// `prego vuln ...`.
     Vuln(Box<crate::sbom::vuln::VulnCommand>),
     /// `prego verify <type>:<ref>[@<version>]`.
@@ -142,8 +143,11 @@ const GLOBAL: [&str; 5] = [
     "--audience",
     "--source",
 ];
-const WITH_VALUE: [&str; 63] = [
+const WITH_VALUE: [&str; 66] = [
     "--scope",
+    "--system",
+    "--host",
+    "--version",
     "--resource",
     "--namespace",
     "--registry",
@@ -249,6 +253,8 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         let arg = if arg == "-o" { "--out" } else { arg.as_str() };
         match arg {
             "-h" | "--help" => return Ok(Parsed::Help),
+            // `prego tf publish ... --version X.Y.Z`: after `tf`, `--version` takes a value.
+            "--version" if words.first() == Some(&"tf") => {}
             "-V" | "--version" => return Ok(Parsed::Version),
             "--" => {
                 rest = Some(it.by_ref().cloned().collect());
@@ -582,6 +588,34 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         }
         ["apispec", ..] => {
             return Err("usage: prego apispec push <file> <ref>@<version> | get <ref>[@<version>] | diff <ref>@<a> <ref>@<b>".into())
+        }
+        ["tf", "publish", dir] => {
+            allow(
+                &["--version", "--namespace", "--name", "--system", "--host", "--out"],
+                &["--dry-run"],
+            )?;
+            Command::Tf(Box::new(crate::tf::TfCommand::Publish {
+                dir: dir.to_string(),
+                version: one("--version")?
+                    .ok_or("usage: prego tf publish <dir> --version X.Y.Z (see prego --help)")?,
+                namespace: one("--namespace")?,
+                name: one("--name")?,
+                system: one("--system")?,
+                host: one("--host")?,
+                out: one("--out")?,
+                dry_run: flag("--dry-run"),
+            }))
+        }
+        ["tf", "token"] => {
+            allow(&["--host"], &[])?;
+            Command::Tf(Box::new(crate::tf::TfCommand::Token {
+                host: one("--host")?,
+            }))
+        }
+        ["tf", ..] => {
+            return Err("usage: prego tf publish <dir> --version X.Y.Z [--namespace <ns>] [--name <name> --system <system>] \
+                        [--host <host>] [--out <file>] [--dry-run] | prego tf token [--host <host>]"
+                .into())
         }
         ["sbom", rest @ ..] => Command::Sbom(Box::new(parse_sbom(rest, &opts, &flag, &allow)?)),
         ["vuln", rest @ ..] => Command::Vuln(Box::new(parse_vuln(rest, &opts, &flag, &allow)?)),

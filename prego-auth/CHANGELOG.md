@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+Version 1.10.0 (minor): the zbus security update. No API change.
+
 ### Security
 
 - `Cargo.lock`: zbus 6.6.0 to 6.11.1 (the Secret Service store on Linux), for RUSTSEC-2026-0724 (a message with an

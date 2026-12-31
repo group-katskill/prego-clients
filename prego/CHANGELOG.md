@@ -6,8 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+Version 1.10.0 (minor): OpenTofu and Terraform modules (`prego tf publish`, `prego tf token`), and
+`prego verify build --label`.
+
 ### Added
 
+- `prego tf publish <dir> --version X.Y.Z [--namespace] [--name --system] [--host] [--out] [--dry-run]` (ADR-0076):
+  packs a module folder as a reproducible `.tar.gz` (sorted paths, time 1980-01-01, owner 0:0, modes 0644 or 0755,
+  no gzip name or time), leaves out `.terraform/`, `.git/` and `*.tfstate*`, refuses symbolic links, checks a `.tf`
+  or `.tofu` file in the top folder and the caps (10,000 files, 64 MiB), uploads it in an upload session and prints
+  the source line `<host>/<tenant>_<namespace>/<name>/<system>`. A second publish of a version is refused (`409`).
+  Without `--name` and `--system`, a folder name `terraform-<system>-<name>` gives them. After `tf`, `--version`
+  takes a value; `prego --version` is unchanged.
+- `prego tf publish` uses the tfmodule wire of registry 1.46.0: the open body is `{"version","size","sha256"}`, the
+  parts go to `.../uploads/<id>/parts/<n>`, and the commit has an empty body. It checks the address rules of the
+  OpenTofu and Terraform parsers before it sends anything: a system has only `a-z` and `0-9`, a name does not end
+  with `-`, and `<tenant>_<namespace>` has at most 64 characters. A `409` at commit, or `invalid_archive`, cancels
+  the upload with a clear message. The source line and `attestation_id` come from the commit answer.
+- `prego tf token [--host]`: a registry token for the whole module host (STS `resource` `https://<host>/`), for
+  `TF_TOKEN_tf_prego_k8skill_com` in CI. `PREGO_TF_HOST` sets the host.
 - `prego verify build:<tenant>/<namespace>/<stream> --label <label>`: verify the build with this label. prego looks
   up the build ID first (no download), prints `label <label> is build <id>`, then checks the build as for
   `@<build-id>`. Works with `--kind promote` and `--no-content`. `--label` with `@<build-id>`, or with another type,
