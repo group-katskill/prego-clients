@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `prego verify build:... --label <label>` in the README and in the Build artifacts quickstart (new section
+  "Verify a build", with the publish and promote attestations and the exit codes).
+
 ## [1.9.0] - 2026-12-25
 
 Version 1.9.0 (minor): `prego build show`, and the clients wait for a busy registry database (`503` with

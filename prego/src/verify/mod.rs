@@ -119,6 +119,8 @@ pub struct VerifyCommand {
     pub kind: String,
     /// The registry host for cargo, npm, python, go and oci, instead of the configured or default host.
     pub registry: Option<String>,
+    /// build only: the build with this label (`--label`), instead of `@<build-id>`.
+    pub label: Option<String>,
 }
 
 pub fn run(globals: &[&str], cmd: &VerifyCommand, env: &dyn Env) -> Result<i32, String> {
@@ -137,6 +139,30 @@ pub fn run(globals: &[&str], cmd: &VerifyCommand, env: &dyn Env) -> Result<i32, 
                 .into(),
         );
     }
+    // build: `--label` chooses the build. It is resolved to its ID first, so that every later step is the same as
+    // for `@<build-id>`.
+    let target = match &cmd.label {
+        None => target,
+        Some(label) => {
+            if target.typ != "build" {
+                return Err("prego verify: --label applies to build artifacts only".into());
+            }
+            if target.version.is_some() {
+                return Err(
+                    "prego verify: give the build as @<build-id> or as --label <label>, not both"
+                        .into(),
+                );
+            }
+            crate::build::check_label(label).map_err(|e| format!("prego verify: {e}"))?;
+            let stream = format!("{}/{}/{}", target.tenant, target.namespace, target.name);
+            let id = crate::build::commands::build_id_for_label(globals, env, &stream, label)?;
+            eprintln!("{}: label {label} is build {id}", target.long());
+            Target {
+                version: Some(id),
+                ..target
+            }
+        }
+    };
     let what = target.long();
 
     // 1. The content: the version (the latest when none is given) and its digests, computed here.

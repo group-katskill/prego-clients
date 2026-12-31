@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- `prego verify build:<tenant>/<namespace>/<stream> --label <label>`: verify the build with this label. prego looks
+  up the build ID first (no download), prints `label <label> is build <id>`, then checks the build as for
+  `@<build-id>`. Works with `--kind promote` and `--no-content`. `--label` with `@<build-id>`, or with another type,
+  is a usage error (exit 2). A label that does not exist exits with 2. The help lists the `build` type.
+
 ## [1.9.0] - 2026-12-25
 
 Version 1.9.0 (minor): `prego build show`, and the waits for a busy registry database.
