@@ -18,8 +18,10 @@ own.
 `tf.prego.k8skill.com/acme_infra/bastion/aws`.
 
 - A tenant or namespace slug has no `_`, so the first part splits in one way only.
-- `<name>` and `<system>`: 1 to 64 characters from `a-z`, `0-9` and `-`. The system is usually the main provider
-  (`aws`, `google`, `azurerm`).
+- `<tenant>_<namespace>`: at most 64 characters in all. `prego tf publish` checks this before it sends anything.
+- `<name>`: 1 to 64 characters from `a-z`, `0-9` and `-`, not starting or ending with `-`.
+- `<system>`: 1 to 64 characters from `a-z` and `0-9` only. OpenTofu and Terraform refuse `-` and `_` in it. The
+  system is usually the main provider (`aws`, `google`, `azurerm`).
 
 ## Publish a version
 

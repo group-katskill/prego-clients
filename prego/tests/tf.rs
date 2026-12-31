@@ -75,16 +75,28 @@ fn publish_packs_uploads_and_prints_the_source() {
             201,
             &json!({
                 "upload_id": "tup_1",
+                "expires_at": "2026-12-30T12:00:00Z",
                 "part_size_max": 99614720,
                 "part_size_min": 5242880,
-                "files": [{"index": 0, "name": "module.tar.gz"}]
+                "version": "1.2.0",
+                "size": 1
             })
             .to_string(),
         ),
         MockResponse::json(200, &json!({"complete": true}).to_string()),
         MockResponse::json(
             201,
-            &json!({"version": "1.2.0", "attestation_id": "att_9"}).to_string(),
+            &json!({
+                "id": "tfv_1",
+                "version": "1.2.0",
+                "sha256": "00",
+                "size_bytes": 1,
+                "published_by": "prn_1",
+                "published_at": "2026-12-30T11:00:00Z",
+                "attestation": "att_9",
+                "source": "tf.prego.k8skill.com/acme_infra/bastion/aws"
+            })
+            .to_string(),
         ),
     ]);
     let r = run(
@@ -127,23 +139,25 @@ fn publish_packs_uploads_and_prints_the_source() {
     let open: Value = serde_json::from_str(&reqs[1].body).unwrap();
     let archive = &reqs[2].raw;
     assert_eq!(open["version"], "1.2.0");
-    assert_eq!(open["files"][0]["name"], "module.tar.gz");
-    assert_eq!(open["files"][0]["size"], archive.len());
+    assert_eq!(open["size"], archive.len());
+    assert_eq!(open.as_object().unwrap().len(), 3, "{open}");
     let sha: String = Sha256::digest(archive)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    assert_eq!(open["files"][0]["sha256"], sha);
+    assert_eq!(open["sha256"], sha);
     assert_eq!(reqs[2].method, "PUT");
     assert_eq!(
         reqs[2].target,
-        "/v1/tfmodule/acme/infra/bastion/aws/uploads/tup_1/files/0/parts/1"
+        "/v1/tfmodule/acme/infra/bastion/aws/uploads/tup_1/parts/1"
     );
     assert_eq!(tar_names(archive), ["README.md", "main.tf"]);
     assert_eq!(
         reqs[3].target,
         "/v1/tfmodule/acme/infra/bastion/aws/uploads/tup_1/commit"
     );
+    assert_eq!(reqs[3].method, "POST");
+    assert!(reqs[3].raw.is_empty(), "the commit body is empty");
     assert_eq!(
         reqs[3].header("authorization").as_deref(),
         Some(format!("Bearer {REG_TOKEN}").as_str())
@@ -181,6 +195,49 @@ fn a_version_that_exists_is_refused_and_the_session_not_opened() {
     assert_eq!(
         server.requests()[1].target,
         "/v1/tfmodule/acme/default/bastion/aws/uploads"
+    );
+}
+
+#[test]
+fn a_conflict_at_commit_cancels_the_upload() {
+    let d = module("prego-tf-409-commit");
+    let ds = d.str();
+    let ds = ds.as_str();
+    let server = MockServer::start(vec![
+        sts_ok(),
+        MockResponse::json(
+            201,
+            &json!({"upload_id": "tup_2", "part_size_max": 99614720}).to_string(),
+        ),
+        MockResponse::json(200, &json!({"complete": true}).to_string()),
+        MockResponse::json(
+            409,
+            &json!({"error": {"code": "conflict", "message": "version exists"}}).to_string(),
+        ),
+        MockResponse::bytes(204, "text/plain", Vec::new()),
+    ]);
+    let r = run(
+        &server,
+        &[
+            "tf",
+            "publish",
+            ds,
+            "--version",
+            "1.0.0",
+            "--name",
+            "bastion",
+            "--system",
+            "aws",
+        ],
+    );
+    assert_eq!(r.code, 1, "{}", r.stderr);
+    assert!(r.stderr.contains("version 1.0.0 exists"), "{}", r.stderr);
+    let reqs = server.requests();
+    assert_eq!(reqs.len(), 5);
+    assert_eq!(reqs[4].method, "DELETE");
+    assert_eq!(
+        reqs[4].target,
+        "/v1/tfmodule/acme/default/bastion/aws/uploads/tup_2"
     );
 }
 
@@ -253,6 +310,34 @@ fn dry_run_and_usage_errors_send_nothing() {
                 "in_fra",
             ],
             "bad namespace",
+        ),
+        (
+            vec![
+                "tf",
+                "publish",
+                ds,
+                "--version",
+                "1.0.0",
+                "--name",
+                "b",
+                "--system",
+                "my-cloud",
+            ],
+            "bad module system",
+        ),
+        (
+            vec![
+                "tf",
+                "publish",
+                ds,
+                "--version",
+                "1.0.0",
+                "--name",
+                "b-",
+                "--system",
+                "aws",
+            ],
+            "bad module name",
         ),
         (vec!["tf", "pull"], "usage: prego tf"),
     ] {

@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   the source line `<host>/<tenant>_<namespace>/<name>/<system>`. A second publish of a version is refused (`409`).
   Without `--name` and `--system`, a folder name `terraform-<system>-<name>` gives them. After `tf`, `--version`
   takes a value; `prego --version` is unchanged.
+- `prego tf publish` uses the tfmodule wire of registry 1.46.0: the open body is `{"version","size","sha256"}`, the
+  parts go to `.../uploads/<id>/parts/<n>`, and the commit has an empty body. It checks the address rules of the
+  OpenTofu and Terraform parsers before it sends anything: a system has only `a-z` and `0-9`, a name does not end
+  with `-`, and `<tenant>_<namespace>` has at most 64 characters. A `409` at commit, or `invalid_archive`, cancels
+  the upload with a clear message. The source line comes from the commit answer when Prego gives one.
 - `prego tf token [--host]`: a registry token for the whole module host (STS `resource` `https://<host>/`), for
   `TF_TOKEN_tf_prego_k8skill_com` in CI. `PREGO_TF_HOST` sets the host.
 - `prego verify build:<tenant>/<namespace>/<stream> --label <label>`: verify the build with this label. prego looks

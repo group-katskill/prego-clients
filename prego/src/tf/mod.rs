@@ -16,8 +16,9 @@ use crate::snippet::{api_error, seg, Api};
 
 /// The production module host.
 pub const TF_HOST: &str = "tf.prego.k8skill.com";
-/// The name of the one file of a module version in the upload session.
-const ARCHIVE_NAME: &str = "module.tar.gz";
+/// The most characters in the first address part, `<tenant>_<namespace>`: the limit of the Terraform and OpenTofu
+/// address parsers.
+pub const MAX_NAMESPACE_PART: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TfCommand {
@@ -55,18 +56,47 @@ pub fn check_slug(what: &str, s: &str) -> Result<(), String> {
     }
 }
 
-/// A module name or target system: `^[a-z0-9][a-z0-9-]{0,63}$`.
-pub fn check_part(what: &str, s: &str) -> Result<(), String> {
+fn alnum(c: &u8) -> bool {
+    c.is_ascii_lowercase() || c.is_ascii_digit()
+}
+
+/// A module name: `^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`, the rule of the Terraform and OpenTofu parsers.
+pub fn check_name(s: &str) -> Result<(), String> {
     let b = s.as_bytes();
     let ok = (1..=64).contains(&b.len())
-        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
-        && b.iter()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-');
+        && alnum(&b[0])
+        && alnum(&b[b.len() - 1])
+        && b.iter().all(|c| alnum(c) || *c == b'-');
     if ok {
         Ok(())
     } else {
         Err(format!(
-            "bad module {what} `{s}`: 1 to 64 characters from a-z, 0-9 and `-`, starting with a letter or a digit"
+            "bad module name `{s}`: 1 to 64 characters from a-z, 0-9 and `-`, not starting or ending with `-`"
+        ))
+    }
+}
+
+/// A target system: `^[a-z0-9]{1,64}$`. The tools refuse `-` and `_` in it.
+pub fn check_system(s: &str) -> Result<(), String> {
+    let b = s.as_bytes();
+    if (1..=64).contains(&b.len()) && b.iter().all(alnum) {
+        Ok(())
+    } else {
+        Err(format!(
+            "bad module system `{s}`: 1 to 64 characters from a-z and 0-9 only (no `-` or `_`), for example aws"
+        ))
+    }
+}
+
+/// `<tenant>_<namespace>` has at most [`MAX_NAMESPACE_PART`] characters.
+pub fn check_namespace_part(tenant: &str, namespace: &str) -> Result<(), String> {
+    let n = tenant.len() + 1 + namespace.len();
+    if n <= MAX_NAMESPACE_PART {
+        Ok(())
+    } else {
+        Err(format!(
+            "the address part `{tenant}_{namespace}` has {n} characters; the module tools allow at most \
+             {MAX_NAMESPACE_PART}. Use a shorter namespace"
         ))
     }
 }
@@ -93,7 +123,7 @@ pub fn from_folder_name(folder: &str) -> Option<(String, String)> {
         .strip_prefix("terraform-")
         .or_else(|| folder.strip_prefix("tofu-"))?;
     let (system, name) = rest.split_once('-')?;
-    (check_part("system", system).is_ok() && check_part("name", name).is_ok())
+    (check_system(system).is_ok() && check_name(name).is_ok())
         .then(|| (name.to_string(), system.to_string()))
 }
 
@@ -178,12 +208,13 @@ pub fn run(globals: &[&str], c: &TfCommand, env: &dyn Env) -> Result<(), String>
                 }
                 _ => return Err("prego tf publish: give --name and --system together".into()),
             };
-            check_part("name", &name)?;
-            check_part("system", &system)?;
+            check_name(&name)?;
+            check_system(&system)?;
             let namespace = namespace.clone().unwrap_or_else(|| "default".into());
             check_slug("namespace", &namespace)?;
             let config = Config::from_args(globals, env).map_err(|e| e.to_string())?;
             check_slug("tenant", &config.tenant)?;
+            check_namespace_part(&config.tenant, &namespace)?;
 
             let a = archive::pack(Path::new(dir)).map_err(|e| format!("prego tf publish: {e}"))?;
             for s in &a.skipped {
@@ -205,7 +236,7 @@ pub fn run(globals: &[&str], c: &TfCommand, env: &dyn Env) -> Result<(), String>
                     .map_err(|e| format!("prego tf publish: {e}"))?;
                 eprintln!("archive written to {o}");
             }
-            let source = source_line(&host, &config.tenant, &namespace, &name, &system);
+            let mut source = source_line(&host, &config.tenant, &namespace, &name, &system);
             if *dry_run {
                 eprintln!("dry run: nothing was sent. The source would be:");
                 println!("{source}");
@@ -219,15 +250,28 @@ pub fn run(globals: &[&str], c: &TfCommand, env: &dyn Env) -> Result<(), String>
                 system,
             };
             let done = publish(&api, &m, version, &a)?;
+            let attestation = match &done["attestation"] {
+                Value::String(id) => id.clone(),
+                Value::Object(o) => o.get("id").map(text).unwrap_or_default(),
+                _ => String::new(),
+            };
             eprintln!(
                 "{}/{} {version}: published{}",
                 m.long(),
                 m.system,
-                match done["attestation_id"].as_str() {
-                    Some(id) => format!(", attestation {id}"),
-                    None => String::new(),
+                if attestation.is_empty() {
+                    String::new()
+                } else {
+                    format!(", attestation {attestation}")
                 }
             );
+            // Prego gives the source of the version; with --host set to a test host it can differ from ours.
+            if let Some(s) = done["source"].as_str().filter(|s| !s.is_empty()) {
+                if s != source {
+                    eprintln!("note: Prego gives the source as {s}");
+                }
+                source = s.to_string();
+            }
             eprintln!("Use it as:");
             eprintln!("  module \"{}\" {{", m.name);
             eprintln!("    source  = \"{source}\"");
@@ -262,13 +306,14 @@ impl ModuleRef {
     }
 }
 
-/// The upload of one archive in an upload session (the shape of api.md 16.2): open, parts, commit; a cancel when
-/// a step fails before the commit.
+/// The upload of one archive in an upload session (the shape of api.md 16.2, tfmodule wire of registry 1.46.0):
+/// open with the version, size and sha256; parts 1, 2, ...; commit with an empty body; a cancel when a step fails.
 fn publish(api: &Api, m: &ModuleRef, version: &str, a: &archive::Archive) -> Result<Value, String> {
     let what = format!("publish {}/{} {version}", m.long(), m.system);
     let body = json!({
         "version": version,
-        "files": [{"name": ARCHIVE_NAME, "size": a.bytes.len(), "sha256": a.sha256}],
+        "size": a.bytes.len(),
+        "sha256": a.sha256,
     });
     let text_body = body.to_string();
     let res = api.send(
@@ -278,8 +323,12 @@ fn publish(api: &Api, m: &ModuleRef, version: &str, a: &archive::Archive) -> Res
         Body::Bytes(text_body.as_bytes()),
     )?;
     if res.status == 409 {
+        return Err(exists(&what, version));
+    }
+    if res.status == 413 {
         return Err(format!(
-            "prego: {what}: version {version} exists. A module version does not change; publish a new version"
+            "prego: {what}: the archive is too large for Prego ({} bytes)",
+            a.bytes.len()
         ));
     }
     if !(200..300).contains(&res.status) {
@@ -291,27 +340,13 @@ fn publish(api: &Api, m: &ModuleRef, version: &str, a: &archive::Archive) -> Res
         .as_str()
         .ok_or_else(|| format!("prego: {what}: the answer has no upload_id"))?
         .to_string();
-    let index = open["files"]
-        .as_array()
-        .and_then(|f| f.first())
-        .map(|f| text(&f["index"]))
-        .filter(|i| !i.is_empty())
-        .unwrap_or_else(|| "0".into());
     let max = open["part_size_max"]
         .as_u64()
         .unwrap_or(crate::build::MAX_PART)
         .clamp(1, crate::build::MAX_PART);
-    let result = send_parts(api, m, &id, &index, &a.bytes, max)
+    let result = send_parts(api, m, &id, &a.bytes, max)
         .map_err(|e| (e, false))
-        .and_then(|()| {
-            api.write_json(
-                "POST",
-                &format!("{}/uploads/{}/commit", m.base(), seg(&id)),
-                &json!({}),
-                &format!("commit {what}"),
-            )
-            .map_err(|e| (e, true))
-        });
+        .and_then(|()| commit(api, m, &id, &what, version).map_err(|e| (e, true)));
     match result {
         Ok(v) => Ok(v),
         Err((e, committed)) => {
@@ -333,14 +368,38 @@ fn publish(api: &Api, m: &ModuleRef, version: &str, a: &archive::Archive) -> Res
     }
 }
 
-fn send_parts(
-    api: &Api,
-    m: &ModuleRef,
-    id: &str,
-    index: &str,
-    bytes: &[u8],
-    part: u64,
-) -> Result<(), String> {
+fn exists(what: &str, version: &str) -> String {
+    format!("prego: {what}: version {version} exists. A module version does not change; publish a new version")
+}
+
+/// `POST .../commit` with an empty body; the answer is the new version.
+fn commit(api: &Api, m: &ModuleRef, id: &str, what: &str, version: &str) -> Result<Value, String> {
+    let res = api.send(
+        "POST",
+        &format!("{}/uploads/{}/commit", m.base(), seg(id)),
+        None,
+        Body::Empty,
+    )?;
+    if res.status == 409 {
+        return Err(exists(what, version));
+    }
+    if res.status == 400 {
+        let v: Value = serde_json::from_str(&res.body).unwrap_or(Value::Null);
+        if v["error"]["code"] == "invalid_archive" {
+            return Err(format!(
+                "prego: commit {what}: Prego refused the archive (invalid_archive): {}",
+                text(&v["error"]["message"])
+            ));
+        }
+    }
+    if !(200..300).contains(&res.status) {
+        return Err(api_error(&res, &format!("commit {what}")));
+    }
+    serde_json::from_str(&res.body)
+        .map_err(|e| format!("prego: commit {what}: the answer is not JSON: {e}"))
+}
+
+fn send_parts(api: &Api, m: &ModuleRef, id: &str, bytes: &[u8], part: u64) -> Result<(), String> {
     for (n, (offset, len)) in crate::build::parts(bytes.len() as u64, part)
         .into_iter()
         .enumerate()
@@ -349,20 +408,14 @@ fn send_parts(
             continue;
         }
         let chunk = &bytes[offset as usize..(offset + len) as usize];
-        let path = format!(
-            "{}/uploads/{}/files/{}/parts/{}",
-            m.base(),
-            seg(id),
-            seg(index),
-            n + 1
-        );
+        let path = format!("{}/uploads/{}/parts/{}", m.base(), seg(id), n + 1);
         let res = api.send(
             "PUT",
             &path,
             Some("application/octet-stream"),
             Body::Bytes(chunk),
         )?;
-        if res.status != 200 {
+        if !(200..300).contains(&res.status) {
             let v: Value = serde_json::from_str(&res.body).unwrap_or(Value::Null);
             if res.status == 422 && v["error"]["code"] == "digest_mismatch" {
                 return Err(
@@ -370,7 +423,7 @@ fn send_parts(
                         .into(),
                 );
             }
-            return Err(api_error(&res, &format!("{ARCHIVE_NAME} part {}", n + 1)));
+            return Err(api_error(&res, &format!("archive part {}", n + 1)));
         }
     }
     Ok(())
@@ -396,12 +449,20 @@ mod tests {
         ] {
             assert!(check_slug("tenant", bad).is_err(), "{bad}");
         }
-        for ok in ["bastion", "aws", "0x", "a"] {
-            assert!(check_part("name", ok).is_ok(), "{ok}");
+        for ok in ["bastion", "aws", "0x", "a", "vpc-peering", &"a".repeat(64)] {
+            assert!(check_name(ok).is_ok(), "{ok}");
         }
-        for bad in ["", "-a", "a_b", "A", &"a".repeat(65)] {
-            assert!(check_part("name", bad).is_err(), "{bad}");
+        for bad in ["", "-a", "a-", "a_b", "A", &"a".repeat(65)] {
+            assert!(check_name(bad).is_err(), "{bad}");
         }
+        for ok in ["aws", "azurerm", "k8s", &"a".repeat(64)] {
+            assert!(check_system(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "my-cloud", "a_b", "AWS", &"a".repeat(65)] {
+            assert!(check_system(bad).is_err(), "{bad}");
+        }
+        assert!(check_namespace_part("acme", &"n".repeat(59)).is_ok());
+        assert!(check_namespace_part("acme", &"n".repeat(60)).is_err());
         for ok in ["1.0.0", "0.1.2", "2.0.0-rc.1"] {
             assert!(check_version(ok).is_ok(), "{ok}");
         }
