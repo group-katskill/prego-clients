@@ -1,6 +1,6 @@
 # OpenTofu and Terraform modules with `prego tf`
 
-**From the next prego release and registry 1.46.0 (ADR-0076). Not in production yet.**
+**From prego 1.10.0 and registry 1.46.0 (ADR-0076).**
 
 This guide uses tenant `acme`, namespace `infra` and the module `bastion` for the system `aws`. Replace them with your
 own.

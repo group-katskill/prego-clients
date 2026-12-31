@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+Version 1.10.0 (minor): OpenTofu and Terraform modules (`prego tf publish`, `prego tf token`), and
+`prego verify build --label`.
+
 ### Added
 
 - `prego tf publish <dir> --version X.Y.Z [--namespace] [--name --system] [--host] [--out] [--dry-run]` (ADR-0076):

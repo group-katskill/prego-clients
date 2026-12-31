@@ -55,7 +55,7 @@ Prego hosts these types. The `prego` tools work with all of them. Each type has 
 | [A2A Agent Cards](artifact-types/a2a/) | `prego a2a` | Trial, Indie, Org, Publisher |
 | [API specs (OpenAPI, GraphQL)](artifact-types/apispec/) | `prego apispec` | Trial, Indie, Org, Publisher |
 | [Build artifacts](artifact-types/build/) | `prego build` | Trial, Indie, Org, Publisher |
-| [OpenTofu and Terraform modules](artifact-types/tfmodules/) (registry 1.46.0, not in production yet) | `tofu` and `terraform`, with `prego tf` and `terraform-credentials-prego` | Trial, Org, Publisher |
+| [OpenTofu and Terraform modules](artifact-types/tfmodules/) (from prego 1.10.0, registry 1.46.0) | `tofu` and `terraform`, with `prego tf` and `terraform-credentials-prego` | Trial, Org, Publisher |
 | [SBOMs](artifact-types/sbom/) | `prego sbom` | Trial, Indie, Org, Publisher |
 | [Vulnerability reports](artifact-types/vuln-report/) | `prego vuln` | Trial, Indie, Org, Publisher |
 
@@ -151,7 +151,7 @@ SHA-256 sum of the download and never uses `sudo`:
 
 ```sh
 curl -fsSLO https://github.com/group-katskill/prego-clients/releases/latest/download/install.sh
-sh install.sh                    # or: sh install.sh --version 1.9.0 --dir /usr/local/bin
+sh install.sh                    # or: sh install.sh --version 1.10.0 --dir /usr/local/bin
 ```
 
 Or from [crates.io](https://crates.io/crates/prego) with Cargo (all five crates are there at 1.8.0, with the alias
@@ -191,7 +191,7 @@ and the signature is in the public Sigstore transparency log. `SHA256SUMS.sigsto
 Check the signature, then the sums (cosign 3.0 or later):
 
 ```sh
-V=1.9.0
+V=1.10.0
 base=https://github.com/group-katskill/prego-clients/releases/download/prego-clients-v$V
 curl -fsSLO "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json" \
   -O "$base/prego-clients-x86_64-unknown-linux-musl.tar.gz"
@@ -674,7 +674,7 @@ errors.
 
 ## OpenTofu and Terraform modules
 
-From the next prego release and registry 1.46.0 (ADR-0076); not in production yet. Modules on
+From prego 1.10.0 and registry 1.46.0 (ADR-0076). Modules on
 `tf.prego.k8skill.com`, with the module registry protocol of OpenTofu and Terraform. The address joins the tenant and
 the namespace with `_`: `tf.prego.k8skill.com/<tenant>_<namespace>/<name>/<system>`.
 

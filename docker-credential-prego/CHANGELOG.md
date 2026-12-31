@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+Version 1.10.0 (minor) with `prego-auth` 1.10.0. No change in `docker-credential-prego`.
+
 ## [1.9.0] - 2026-12-25
 
 Version 1.9.0 (minor) with `prego-auth` 1.9.0.

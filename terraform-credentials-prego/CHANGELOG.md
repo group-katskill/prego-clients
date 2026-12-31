@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+Version 1.10.0: the first release of `terraform-credentials-prego` (Linux x86_64).
+
 ### Added
 
 - New crate (ADR-0076): the credentials helper protocol of OpenTofu and Terraform. `get <host>` prints

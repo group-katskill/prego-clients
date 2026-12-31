@@ -6,7 +6,7 @@ plan:
     PREGO_ID_TOKEN:
       aud: prego.k8skill.com
   variables:
-    # The first prego release with `prego tf` (not released yet).
+    # The first prego release with `prego tf`.
     PREGO_VERSION: "1.10.0"
     PREGO_TARGET: x86_64-unknown-linux-musl
     PREGO_TENANT: acme

@@ -1,6 +1,6 @@
 # OpenTofu and Terraform modules
 
-**Coming with registry 1.46.0 (ADR-0076). Not in production yet.**
+**From prego 1.10.0 and registry 1.46.0 (ADR-0076).**
 
 Prego hosts OpenTofu and Terraform modules on `tf.prego.k8skill.com`, with the module registry protocol that both
 tools use. A team publishes a module version once; the version does not change. Consumers get the module through a

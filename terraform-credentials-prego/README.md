@@ -1,7 +1,7 @@
 # terraform-credentials-prego
 
 Credentials helper for OpenTofu and Terraform with the **Prego by KatSkill** module registry
-(`tf.prego.k8skill.com`, registry 1.46.0, ADR-0076; not in production yet).
+(`tf.prego.k8skill.com`, registry 1.46.0, ADR-0076; from release 1.10.0).
 
 `tofu init` and `terraform init` run it to sign in to the Prego module host. The helper uses the `prego login`
 session, an API key (`PREGO_API_KEY`) or a machine identity (SPIFFE, GitLab or GitHub CI OIDC, token file), and gives
