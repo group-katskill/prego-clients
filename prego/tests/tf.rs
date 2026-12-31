@@ -93,7 +93,7 @@ fn publish_packs_uploads_and_prints_the_source() {
                 "size_bytes": 1,
                 "published_by": "prn_1",
                 "published_at": "2026-12-30T11:00:00Z",
-                "attestation": "att_9",
+                "attestation_id": "att_9",
                 "source": "tf.prego.k8skill.com/acme_infra/bastion/aws"
             })
             .to_string(),

@@ -250,9 +250,11 @@ pub fn run(globals: &[&str], c: &TfCommand, env: &dyn Env) -> Result<(), String>
                 system,
             };
             let done = publish(&api, &m, version, &a)?;
-            let attestation = match &done["attestation"] {
-                Value::String(id) => id.clone(),
-                Value::Object(o) => o.get("id").map(text).unwrap_or_default(),
+            // `attestation_id` (a string, or null when signing is off), as for builds (api.md 16.3). An
+            // `attestation` string or object with `id` is read too, as a fallback.
+            let attestation = match (&done["attestation_id"], &done["attestation"]) {
+                (Value::String(id), _) | (_, Value::String(id)) => id.clone(),
+                (_, Value::Object(o)) => o.get("id").map(text).unwrap_or_default(),
                 _ => String::new(),
             };
             eprintln!(
