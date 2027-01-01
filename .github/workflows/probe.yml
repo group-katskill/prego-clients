@@ -1,0 +1,29 @@
+name: Probe (temporary)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64, xkd1]
+    timeout-minutes: 5
+    steps:
+      - name: Runner facts (no secrets)
+        run: |
+          set +e
+          echo "runner: $RUNNER_NAME os: $(. /etc/os-release; echo "$PRETTY_NAME") user: $(id -un) uid: $(id -u)"
+          echo "HOME=$HOME RUNNER_TEMP=$RUNNER_TEMP RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
+          nproc; free -g | head -2; df -h "$GITHUB_WORKSPACE" /tmp | tail -2
+          for t in rustup cargo rustc shellcheck node npm python3 pip3 sudo apt-get dbus-run-session gnome-keyring-daemon keyctl docker git curl tar xz zstd jq gcc cc make pkg-config 7z; do
+            printf '%-22s %s\n' "$t" "$(command -v "$t" || echo MISSING)"
+          done
+          python3 -c 'import venv, tomllib, sys; print("python", sys.version.split()[0], "venv+tomllib ok")'
+          python3 -m venv "$RUNNER_TEMP/v" && echo "venv create ok"
+          sudo -n true && echo "sudo -n ok" || echo "no passwordless sudo"
+          docker version --format '{{.Server.Version}}' 2>&1 | head -1
+          rustc --version 2>&1; cargo --version 2>&1; node --version 2>&1
+          ls "$HOME/.cargo/bin" 2>&1 | head
